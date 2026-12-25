@@ -18,6 +18,7 @@ function blockSig(b) {
 
 export function summarizeTranscript(jsonlText, { maxActivity = 200 } = {}) {
   let title = "";
+  let customTitle = null;
   let cwd = "";
   let startedAt = null;
   let turnStartedAt = null;
@@ -38,6 +39,11 @@ export function summarizeTranscript(jsonlText, { maxActivity = 200 } = {}) {
       continue; // partial/truncated line while Claude is writing
     }
     if (line.isSidechain === true) continue;
+    if (line.type === "custom-title" && line.customTitle) {
+      customTitle = line.customTitle;
+      if (!cwd && line.cwd) cwd = line.cwd;
+      continue;
+    }
     const ts = line.timestamp ?? null;
     if (ts) lastActivity = ts;
     const msg = line.message ?? {};
@@ -51,6 +57,10 @@ export function summarizeTranscript(jsonlText, { maxActivity = 200 } = {}) {
       const blocks = Array.isArray(content) ? content : [];
       const isRealPrompt = typeof content === "string" || blocks.some((b) => b?.type === "text");
       if (isRealPrompt && ts) turnStartedAt = ts;
+      const promptText = (typeof content === "string" ? content : blocks.filter((b) => b?.type === "text").map((b) => s(b.text)).join("\n")).trim();
+      if (isRealPrompt && wantActivity && promptText && !promptText.startsWith("<command-") && !promptText.startsWith("<local-command")) {
+        activity.push({ at: ts, kind: "user", text: promptText.slice(0, 2000) });
+      }
       if (!title) {
         const t = typeof content === "string" ? content : blocks.filter((b) => b?.type === "text").map((b) => s(b.text)).join(" ");
         if (t.trim() && !t.startsWith("<command-") && !t.startsWith("<local-command")) {
@@ -119,6 +129,7 @@ export function summarizeTranscript(jsonlText, { maxActivity = 200 } = {}) {
     : 0;
   return {
     title,
+    customTitle,
     cwd,
     activity: wantActivity ? activity.slice(-maxActivity) : [],
     usage,

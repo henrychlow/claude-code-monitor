@@ -139,7 +139,7 @@ export class Registry {
     const cwd = this.cwd(id) ?? "";
     return {
       id,
-      title: summary?.title || agent?.name || id.slice(0, 8),
+      title: summary?.customTitle || agent?.name || summary?.title || id.slice(0, 8),
       cwd,
       project: basename(cwd),
       status,
@@ -200,7 +200,7 @@ export class Registry {
         }
         entries.push({
           id,
-          title: summary.title || id.slice(0, 8),
+          title: summary.customTitle || summary.title || id.slice(0, 8),
           cwd: summary.cwd,
           project: basename(summary.cwd || d),
           lastActivity: summary.lastActivity,

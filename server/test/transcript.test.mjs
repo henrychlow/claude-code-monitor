@@ -14,16 +14,18 @@ test("title, usage, context, timings and activity from a mixed transcript", () =
   assert.equal(s.startedAt, "2026-12-25T10:00:00Z");
   assert.equal(s.turnStartedAt, "2026-12-25T10:00:00Z");
   assert.equal(s.lastActivity, "2026-12-25T10:00:20Z");
-  assert.equal(s.activity[0].text, "Let me look");
+  assert.equal(s.activity[0].kind, "user");
+  assert.equal(s.activity[0].text, "Fix the login bug");
+  assert.equal(s.activity[1].text, "Let me look");
 });
 
 test("activity kinds, tool name, error flag, and duplicate message id dropped", () => {
   const s = summarizeTranscript(text);
-  assert.deepEqual(s.activity.map((a) => a.kind), ["thought", "tool", "result", "text"]);
-  assert.equal(s.activity[1].tool, "Bash");
-  assert.match(s.activity[1].text, /npm test/);
-  assert.equal(s.activity[2].error, true);
-  assert.equal(s.activity[3].text, "All done");
+  assert.deepEqual(s.activity.map((a) => a.kind), ["user", "thought", "tool", "result", "text"]);
+  assert.equal(s.activity[2].tool, "Bash");
+  assert.match(s.activity[2].text, /npm test/);
+  assert.equal(s.activity[3].error, true);
+  assert.equal(s.activity[4].text, "All done");
 });
 
 test("maxActivity keeps the tail", () => {
@@ -34,7 +36,7 @@ test("maxActivity keeps the tail", () => {
 test("streamed response split across lines keeps every block and counts usage once", () => {
   const streamed = readFileSync(new URL("./fixtures/session-streamed.jsonl", import.meta.url), "utf8");
   const s = summarizeTranscript(streamed);
-  assert.deepEqual(s.activity.map((a) => a.kind), ["thought", "tool", "text"]);
+  assert.deepEqual(s.activity.map((a) => a.kind), ["user", "thought", "tool", "text"]);
   assert.deepEqual(s.usage, { input: 10, output: 5, cacheRead: 0, cacheWrite: 0 });
 });
 
@@ -50,4 +52,10 @@ test("top-level isMeta lines are neither title nor turn start", () => {
 
 test("maxActivity 0 yields empty activity", () => {
   assert.equal(summarizeTranscript(text, { maxActivity: 0 }).activity.length, 0);
+});
+
+test("custom-title record drives the session name", () => {
+  const withTitle = text + '\n' + JSON.stringify({ type: "custom-title", customTitle: "renamed session", sessionId: "x" }) + "\n";
+  assert.equal(summarizeTranscript(withTitle).customTitle, "renamed session");
+  assert.equal(summarizeTranscript(text).customTitle, null);
 });

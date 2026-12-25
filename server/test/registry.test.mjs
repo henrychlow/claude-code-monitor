@@ -70,7 +70,7 @@ test("hook registration adds context window, permission mode and activity limit 
   assert.equal(sessions[0].context.window, 128000);
   assert.equal(sessions[0].activity.length, 1);
   assert.equal(registry.permissionMode("a"), "acceptEdits");
-  assert.equal((await registry.session("a")).activity.length, 1);
+  assert.equal((await registry.session("a")).activity.length, 2); // user prompt + assistant text
   assert.equal(registry.agentStatus("a"), "busy");
   assert.equal(registry.activeCount(), 1);
 });
@@ -99,4 +99,21 @@ test("agent cwd/waiting status used when no transcript yet", async () => {
   assert.equal(sessions[0].project, "z");
   assert.equal(sessions[0].status, "waiting");
   assert.equal(registry.activeCount(), 1);
+});
+
+test("custom title beats first-prompt title and agent name", async () => {
+  const root = mkdtempSync(join(tmpdir(), "co-reg3-"));
+  mkdirSync(join(root, "p1"));
+  const base = transcript("/p/x", "2026-12-25T10:05:00Z", "first prompt text", "Done");
+  writeFileSync(join(root, "p1", "t1.jsonl"), base + '\n' + JSON.stringify({ type: "custom-title", customTitle: "my renamed session" }));
+  writeFileSync(join(root, "p1", "t2.jsonl"), base);
+  const agents = async () => [
+    { sessionId: "t1", status: "idle", cwd: "/p/x", name: "agent-name" },
+    { sessionId: "t2", status: "idle", cwd: "/p/x", name: "agent-name-2" },
+  ];
+  const registry = new Registry({ projectsDir: root, agents, actions: new ActionStore(), queue: new PromptQueue(), now: () => NOW });
+  await registry.refresh();
+  const { sessions } = await registry.snapshot();
+  assert.equal(sessions.find((s) => s.id === "t1").title, "my renamed session");
+  assert.equal(sessions.find((s) => s.id === "t2").title, "agent-name-2");
 });

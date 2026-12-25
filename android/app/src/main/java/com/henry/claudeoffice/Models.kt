@@ -83,3 +83,11 @@ val AppJson = Json {
     encodeDefaults = true
     explicitNulls = false
 }
+
+fun visiblePending(pending: List<Pending>): List<Pending> = pending.filter { p ->
+    when (p.kind) {
+        "permission" -> true
+        "question" -> p.questions.isNotEmpty()
+        else -> false
+    }
+}

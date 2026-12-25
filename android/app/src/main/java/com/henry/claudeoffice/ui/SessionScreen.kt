@@ -49,6 +49,7 @@ import com.henry.claudeoffice.Repository
 import com.henry.claudeoffice.Session
 import com.henry.claudeoffice.buildAnswers
 import com.henry.claudeoffice.canSubmit
+import com.henry.claudeoffice.visiblePending
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
@@ -124,7 +125,7 @@ fun SessionScreen(sessionId: String, live: Session?, repo: Repository, onBack: (
                 }
             }
 
-            items(s.pending, key = { it.id }) { p ->
+            items(visiblePending(s.pending), key = { it.id }) { p ->
                 if (p.kind == "permission") {
                     PermissionCard(p, now, onDecision = { dec ->
                         scope.launch {
@@ -184,7 +185,7 @@ fun SessionScreen(sessionId: String, live: Session?, repo: Repository, onBack: (
                                 scope.launch {
                                     runCatching { repo.prompt(sessionId, t) }
                                         .onSuccess { queued -> toast(if (queued) "Queued" else "Sent") }
-                                        .onFailure { toast(it.message ?: "Failed") }
+                                        .onFailure { if (draft.isBlank()) draft = t; toast(it.message ?: "Failed") }
                                 }
                             }) { Text("Send") }
                             Text("Phone-sent turns run detached — your open terminal won't show them.", fontSize = 10.sp, color = Ink.copy(alpha = 0.6f))

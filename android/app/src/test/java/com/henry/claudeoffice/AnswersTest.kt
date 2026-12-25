@@ -43,3 +43,22 @@ class AnswersTest {
         assertEquals("He said \"hi\"\n☃", a["Pick \"one\"\n☃?"])
     }
 }
+
+class VisiblePendingTest {
+    private val q = listOf(Question("Q", "H", listOf(Option("A")), false))
+    @Test
+    fun filtersUnknownKindsAndEmptyQuestions() {
+        val p = listOf(
+            Pending(id = "1", kind = "permission", toolName = "Bash"),
+            Pending(id = "2", kind = "question", questions = q),
+            Pending(id = "3", kind = "plan"),
+            Pending(id = "4", kind = "question", questions = emptyList()),
+        )
+        assertEquals(listOf("1", "2"), visiblePending(p).map { it.id })
+    }
+
+    @Test
+    fun emptyQuestionListCannotSubmit() {
+        assertFalse(canSubmit(emptyList(), emptyMap(), emptyMap()))
+    }
+}

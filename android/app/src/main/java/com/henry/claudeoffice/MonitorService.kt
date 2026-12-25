@@ -57,11 +57,12 @@ class MonitorService : Service() {
         val mgr = getSystemService(NotificationManager::class.java)
         val want = mutableSetOf<Int>()
         for (s in snap.sessions) {
-            val p = s.pending.firstOrNull() ?: continue
+            val pend = visiblePending(s.pending)
+            val p = pend.firstOrNull() ?: continue
             val nid = s.id.hashCode()
             want.add(nid)
             val base = if (p.kind == "permission") "Needs approval: ${p.toolName ?: "tool"}" else "Question waiting"
-            val text = base + if (s.pending.size > 1) " (+${s.pending.size - 1} more)" else ""
+            val text = base + if (pend.size > 1) " (+${pend.size - 1} more)" else ""
             val open = Intent(this, MainActivity::class.java).putExtra("sessionId", s.id).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
@@ -71,6 +72,7 @@ class MonitorService : Service() {
                 .setContentTitle(s.title.ifBlank { s.project.ifBlank { "Claude session" } })
                 .setContentText(text)
                 .setContentIntent(openPi)
+                .setOnlyAlertOnce(true)
                 .setAutoCancel(true)
                 .build()
             mgr.notify(nid, notif)

@@ -32,8 +32,9 @@ import com.henry.claudeoffice.Repository
 fun ArchiveScreen(repo: Repository, onOpen: (String) -> Unit, onBack: () -> Unit) {
     var items by remember { mutableStateOf<List<ArchiveEntry>?>(null) }
     var err by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) {
-        runCatching { repo.archive() }.onSuccess { items = it }.onFailure { err = it.message }
+    var attempt by remember { mutableStateOf(0) }
+    LaunchedEffect(attempt) {
+        runCatching { repo.archive() }.onSuccess { items = it; err = null }.onFailure { err = it.message ?: "Failed" }
     }
     Scaffold(
         containerColor = OfficeWall,
@@ -45,7 +46,10 @@ fun ArchiveScreen(repo: Repository, onOpen: (String) -> Unit, onBack: () -> Unit
         },
     ) { pad ->
         when {
-            err != null -> Text("Failed: $err", Modifier.padding(pad).padding(16.dp))
+            err != null -> Column(Modifier.padding(pad).padding(16.dp)) {
+                Text("Failed: $err", color = AlertRed)
+                TextButton(onClick = { items = null; err = null; attempt++ }) { Text("Retry") }
+            }
             items == null -> Text("Loading…", Modifier.padding(pad).padding(16.dp))
             items!!.isEmpty() -> Text("No archived sessions", Modifier.padding(pad).padding(16.dp), color = Ink.copy(alpha = 0.6f))
             else -> LazyColumn(Modifier.fillMaxSize().padding(pad)) {

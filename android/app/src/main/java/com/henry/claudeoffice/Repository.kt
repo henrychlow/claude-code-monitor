@@ -62,6 +62,12 @@ class Repository(private val api: Api) {
         call?.cancel()
         job = null
         call = null
+        _connection.value = "disconnected"
+    }
+
+    fun reset() {
+        _snapshot.value = null
+        _connection.value = "no token"
     }
 
     suspend fun decision(sessionId: String, actionId: String, decision: String?, answers: Map<String, String>?) =

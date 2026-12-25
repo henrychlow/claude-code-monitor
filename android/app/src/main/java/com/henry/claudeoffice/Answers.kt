@@ -20,4 +20,4 @@ fun buildAnswers(
 }
 
 fun canSubmit(questions: List<Question>, picks: Map<String, Set<String>>, other: Map<String, String>): Boolean =
-    buildAnswers(questions, picks, other).size == questions.size
+    questions.isNotEmpty() && buildAnswers(questions, picks, other).size == questions.size

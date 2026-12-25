@@ -68,7 +68,10 @@ fun ClaudeOfficeApp(store: SettingsStore, deepSession: MutableState<String?>) {
     val tokenKey = store.token
 
     LaunchedEffect(tokenKey) {
-        if (tokenKey.isNotBlank()) repo.start(scope) else repo.stop()
+        if (tokenKey.isNotBlank()) repo.start(scope) else {
+            repo.stop()
+            repo.reset()
+        }
     }
     val deep = deepSession.value
     LaunchedEffect(deep) {

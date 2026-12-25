@@ -24,6 +24,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.henry.claudeoffice.Api
 import com.henry.claudeoffice.SettingsStore
@@ -41,6 +42,7 @@ fun SettingsScreen(
 ) {
     var url by remember { mutableStateOf(store.serverUrl) }
     var token by remember { mutableStateOf(store.token) }
+    var showToken by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
@@ -56,7 +58,8 @@ fun SettingsScreen(
                 value = token,
                 onValueChange = { token = it },
                 label = { Text("Token (from ~/.claude-office/token)") },
-                visualTransformation = PasswordVisualTransformation(),
+                visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
+                trailingIcon = { TextButton(onClick = { showToken = !showToken }) { Text(if (showToken) "Hide" else "Show") } },
                 modifier = Modifier.fillMaxWidth(),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

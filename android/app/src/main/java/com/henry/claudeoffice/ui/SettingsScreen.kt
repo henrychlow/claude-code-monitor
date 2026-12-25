@@ -1,0 +1,91 @@
+package com.henry.claudeoffice.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import com.henry.claudeoffice.Api
+import com.henry.claudeoffice.SettingsStore
+import com.henry.claudeoffice.normalizeBaseUrl
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(
+    store: SettingsStore,
+    monitoring: Boolean,
+    onStart: () -> Unit,
+    onStop: () -> Unit,
+    onBack: () -> Unit,
+) {
+    var url by remember { mutableStateOf(store.serverUrl) }
+    var token by remember { mutableStateOf(store.token) }
+    var status by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+
+    Scaffold(topBar = {
+        TopAppBar(title = { Text("Settings") }, navigationIcon = { TextButton(onClick = onBack) { Text("Back") } })
+    }) { pad ->
+        Column(
+            Modifier.fillMaxSize().padding(pad).padding(16.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text("Server URL") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(
+                value = token,
+                onValueChange = { token = it },
+                label = { Text("Token (from ~/.claude-office/token)") },
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(onClick = {
+                    store.serverUrl = normalizeBaseUrl(url)
+                    store.token = token.trim()
+                    url = store.serverUrl
+                    status = "Saved"
+                }) { Text("Save") }
+                OutlinedButton(onClick = {
+                    val normalized = normalizeBaseUrl(url)
+                    scope.launch {
+                        status = "Testing…"
+                        status = runCatching { Api({ normalized }, { token.trim() }).health() }
+                            .fold({ "Connection OK" }, { "Failed: ${it.message}" })
+                    }
+                }) { Text("Test connection") }
+            }
+            if (status.isNotEmpty()) Text(status)
+            if (monitoring) {
+                OutlinedButton(onClick = onStop) { Text("Disable monitoring") }
+            } else {
+                Button(onClick = {
+                    store.serverUrl = normalizeBaseUrl(url)
+                    store.token = token.trim()
+                    onStart()
+                }) { Text("Enable monitoring") }
+            }
+            Text("Monitoring keeps a foreground connection so the phone notifies you when a session needs an answer.", color = Ink.copy(alpha = 0.6f))
+        }
+    }
+}

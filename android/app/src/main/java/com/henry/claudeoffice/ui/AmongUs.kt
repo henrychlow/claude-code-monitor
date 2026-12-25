@@ -7,9 +7,9 @@ import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
 
-// Logical map units (dp): The Skeld-ish layout
-const val MAP_W = 1400f
-const val MAP_H = 900f
+// Logical map units (dp): spacious Skeld-style layout
+const val MAP_W = 1980f
+const val MAP_H = 1340f
 
 data class RoomDef(val id: String, val label: String, val x: Float, val y: Float, val w: Float, val h: Float) {
     fun contains(px: Float, py: Float): Boolean = px >= x && px <= x + w && py >= y && py <= y + h
@@ -18,41 +18,43 @@ data class RoomDef(val id: String, val label: String, val x: Float, val y: Float
 }
 
 val ROOMS = listOf(
-    RoomDef("medbay", "MEDBAY", 110f, 90f, 170f, 150f),
-    RoomDef("cafeteria", "CAFETERIA", 340f, 40f, 330f, 250f),
-    RoomDef("upper_engine", "UPPER ENGINE", 730f, 40f, 190f, 160f),
-    RoomDef("weapons", "WEAPONS", 1120f, 50f, 210f, 190f),
-    RoomDef("reactor", "REACTOR", 20f, 380f, 150f, 180f),
-    RoomDef("security", "SECURITY", 210f, 410f, 160f, 130f),
-    RoomDef("admin", "ADMIN", 620f, 350f, 170f, 150f),
-    RoomDef("o2", "O2", 860f, 380f, 130f, 120f),
-    RoomDef("navigation", "NAVIGATION", 1200f, 360f, 180f, 200f),
-    RoomDef("electrical", "ELECTRICAL", 400f, 730f, 200f, 140f),
-    RoomDef("lower_engine", "LOWER ENGINE", 730f, 710f, 190f, 160f),
-    RoomDef("storage", "STORAGE", 610f, 560f, 210f, 130f),
-    RoomDef("shields", "SHIELDS", 1120f, 660f, 200f, 170f),
-    RoomDef("communications", "COMMUNICATIONS", 860f, 760f, 180f, 120f),
+    RoomDef("medbay", "MED", 60f, 120f, 200f, 190f),
+    RoomDef("cafeteria", "CAFE", 330f, 60f, 460f, 330f),
+    RoomDef("upper_engine", "U.ENG", 900f, 50f, 240f, 200f),
+    RoomDef("weapons", "WEAP", 1520f, 60f, 250f, 230f),
+    RoomDef("navigation", "NAV", 1680f, 520f, 230f, 260f),
+    RoomDef("reactor", "REACT", 40f, 600f, 200f, 230f),
+    RoomDef("security", "CT", 320f, 640f, 200f, 160f),
+    RoomDef("admin", "ADMIN", 860f, 470f, 220f, 190f),
+    RoomDef("o2", "O2", 1180f, 520f, 160f, 150f),
+    RoomDef("storage", "STOR", 880f, 830f, 260f, 200f),
+    RoomDef("electrical", "ELEC", 560f, 1050f, 250f, 170f),
+    RoomDef("lower_engine", "L.ENG", 900f, 1110f, 240f, 190f),
+    RoomDef("shields", "SHLD", 1520f, 900f, 250f, 210f),
+    RoomDef("communications", "COMMS", 1160f, 1120f, 230f, 170f),
 )
+
+val CAFETERIA = ROOMS.first { it.id == "cafeteria" }
 
 // Corridor center lines between rooms
 val CORRIDORS = listOf(
-    floatArrayOf(280f, 150f, 340f, 150f),     // medbay - cafeteria
-    floatArrayOf(670f, 120f, 730f, 120f),     // cafeteria - upper engine
-    floatArrayOf(920f, 125f, 1120f, 130f),    // upper engine - weapons
-    floatArrayOf(1240f, 240f, 1290f, 360f),   // weapons - navigation
-    floatArrayOf(1290f, 560f, 1220f, 660f),   // navigation - shields
-    floatArrayOf(1120f, 780f, 1040f, 800f),   // shields - communications
-    floatArrayOf(860f, 820f, 760f, 690f),     // communications - storage
-    floatArrayOf(820f, 690f, 820f, 710f),     // storage - lower engine
-    floatArrayOf(700f, 560f, 700f, 500f),     // storage - admin
-    floatArrayOf(640f, 360f, 480f, 290f),     // admin - cafeteria
-    floatArrayOf(790f, 430f, 860f, 430f),     // admin - o2
-    floatArrayOf(990f, 440f, 1200f, 450f),    // o2 - navigation
-    floatArrayOf(365f, 410f, 790f, 190f),     // security - upper engine
-    floatArrayOf(365f, 540f, 790f, 740f),     // security - lower engine
-    floatArrayOf(170f, 470f, 210f, 470f),     // reactor - security
-    floatArrayOf(600f, 800f, 730f, 800f),     // electrical - lower engine
-    floatArrayOf(560f, 730f, 640f, 690f),     // electrical - storage
+    floatArrayOf(260f, 215f, 330f, 215f),     // medbay - cafeteria
+    floatArrayOf(790f, 160f, 900f, 150f),     // cafeteria - upper engine
+    floatArrayOf(1140f, 160f, 1520f, 170f),   // upper engine - weapons
+    floatArrayOf(1600f, 290f, 1760f, 520f),   // weapons - navigation
+    floatArrayOf(1770f, 780f, 1640f, 900f),   // navigation - shields
+    floatArrayOf(1520f, 1040f, 1390f, 1150f), // shields - communications
+    floatArrayOf(1160f, 1200f, 1070f, 1030f), // communications - storage
+    floatArrayOf(1010f, 1030f, 1010f, 1110f), // storage - lower engine
+    floatArrayOf(1010f, 830f, 990f, 660f),    // storage - admin
+    floatArrayOf(860f, 560f, 790f, 390f),     // admin - cafeteria
+    floatArrayOf(1080f, 570f, 1180f, 590f),   // admin - o2
+    floatArrayOf(1340f, 600f, 1680f, 620f),   // o2 - navigation
+    floatArrayOf(420f, 640f, 980f, 250f),     // security - upper engine
+    floatArrayOf(420f, 800f, 940f, 1140f),    // security - lower engine
+    floatArrayOf(240f, 720f, 320f, 720f),     // reactor - security
+    floatArrayOf(810f, 1140f, 900f, 1170f),   // electrical - lower engine
+    floatArrayOf(660f, 1050f, 930f, 1030f),   // electrical - storage
 )
 
 private val TASK_ROOMS = ROOMS.filter { it.id != "cafeteria" }
@@ -76,14 +78,14 @@ fun crewPlacements(sessions: List<Session>): List<PlacedCrew> {
             val (px, py) = if (rid == "cafeteria") {
                 // ring around the emergency table
                 val a = (2 * PI * i / max(n, 1)) + PI * 0.75
-                Pair(room.cx + cos(a).toFloat() * room.w * 0.26f, room.cy + 30f + sin(a).toFloat() * room.h * 0.22f)
+                Pair(room.cx + cos(a).toFloat() * room.w * 0.34f, room.cy + 30f + sin(a).toFloat() * room.h * 0.24f)
             } else if (n == 1) {
-                Pair(room.cx, room.cy + 52f)
+                Pair(room.cx, room.cy + 62f)
             } else {
                 val cols = 2
                 val col = i % cols
                 val row = i / cols
-                Pair(room.x + room.w * (0.33f + 0.34f * col), room.y + room.h * (0.58f + 0.26f * row))
+                Pair(room.x + room.w * (0.30f + 0.40f * col), room.y + room.h * (0.60f + 0.28f * row))
             }
             out.add(PlacedCrew(s, room, px, py))
         }

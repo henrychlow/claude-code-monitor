@@ -1,7 +1,9 @@
 package com.henry.claudeoffice.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,9 +20,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -30,50 +33,55 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.henry.claudeoffice.Session
 import com.henry.claudeoffice.Snapshot
 
 @Composable
-fun OfficeScreen(snapshot: Snapshot?, connection: String, onOpen: (String) -> Unit, onArchive: () -> Unit, onSettings: () -> Unit) {
+fun OfficeScreen(
+    snapshot: Snapshot?,
+    connection: String,
+    mapState: MapViewState,
+    onOpen: (String) -> Unit,
+    onArchive: () -> Unit,
+    onSettings: () -> Unit,
+) {
     val sessions = snapshot?.sessions.orEmpty()
-    var chooser by remember { mutableStateOf<Pair<String, List<Session>>?>(null) }
-    val dotColor = when {
-        connection == "live" -> Color(0xFF4CD964)
-        connection == "connecting" -> Color(0xFFF5C542)
-        else -> AlertRed
-    }
+    val placed = remember(sessions) { crewPlacements(sessions) }
+    var focusRoom by remember { mutableStateOf<RoomDef?>(null) }
+    var pendingRoom by remember { mutableStateOf<RoomDef?>(null) }
+    var pickerRoom by remember { mutableStateOf<RoomDef?>(null) }
 
     Box(Modifier.fillMaxSize().background(SpaceDark)) {
-        SkeldMap(sessions = sessions, onPickRoom = { roomLabel, list ->
-            if (list.size == 1) onOpen(list[0].id) else chooser = roomLabel to list
-        })
+        SkeldMap(
+            sessions = sessions,
+            state = mapState,
+            focusRoom = focusRoom,
+            onRoomTap = { room, _ ->
+                pendingRoom = room
+                focusRoom = room
+            },
+            onFocusSettled = { pickerRoom = pendingRoom },
+            modifier = Modifier.fillMaxSize().then(if (pickerRoom != null) Modifier.blur(18.dp) else Modifier),
+        )
 
         Row(
             Modifier.align(Alignment.TopStart).fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                Modifier.background(SpaceDark.copy(alpha = 0.72f), RoundedCornerShape(16.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(9.dp).background(dotColor, CircleShape))
-                Spacer(Modifier.width(6.dp))
-                Text("THE SKELD", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = InkLight)
-                if (connection != "live") {
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        connection,
-                        color = AlertRed,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+            if (connection != "live") {
+                Text(
+                    connection,
+                    color = Color(0xFFFF6B6B),
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.background(SpaceDark.copy(alpha = 0.72f), RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
+                )
             }
             Spacer(Modifier.weight(1f))
             TextButton(
@@ -100,43 +108,93 @@ fun OfficeScreen(snapshot: Snapshot?, connection: String, onOpen: (String) -> Un
             )
         }
 
-        Text(
-            "Drag to pan · pinch to zoom · tap a room",
-            color = Muted.copy(alpha = 0.8f),
-            fontSize = 10.sp,
-            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 8.dp)
-                .background(SpaceDark.copy(alpha = 0.6f), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 4.dp),
-        )
-    }
+        if (pickerRoom == null) {
+            Text(
+                "Drag to pan · pinch to zoom · tap a room",
+                color = Muted.copy(alpha = 0.8f),
+                fontSize = 10.sp,
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 8.dp)
+                    .background(SpaceDark.copy(alpha = 0.6f), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+        }
 
-    chooser?.let { (room, list) ->
-        AlertDialog(
-            onDismissRequest = { chooser = null },
-            containerColor = PanelDark,
-            titleContentColor = InkLight,
-            textContentColor = InkLight,
-            title = { Text("$room — pick a crewmate") },
-            confirmButton = { TextButton(onClick = { chooser = null }) { Text("Close", color = CrewCyan) } },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    for (s in list) {
-                        Row(
-                            Modifier.fillMaxWidth().clickable {
-                                chooser = null
-                                onOpen(s.id)
-                            }.padding(vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(Modifier.size(14.dp).background(crewColorFor(s.id), CircleShape))
-                            Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(s.title.ifBlank { s.project.ifBlank { "session" } }, color = InkLight, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(prettyPath(s.cwd), color = Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        pickerRoom?.let { room ->
+            val crew = placed.filter { it.room.id == room.id }.map { it.session }
+            fun close() {
+                pickerRoom = null
+                focusRoom = null
+            }
+            Box(
+                Modifier.matchParentSize().background(Color(0x99060A18)).clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                ) { close() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = PanelDark,
+                    modifier = Modifier.fillMaxWidth(0.88f)
+                        .border(2.dp, CrewCyan, RoundedCornerShape(20.dp))
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
+                ) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(room.label, color = CrewCyan, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+                        Text("Pick a crewmate", color = InkLight, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+                        Spacer(Modifier.size(6.dp))
+                        if (crew.isEmpty()) {
+                            Text("Nobody is in this room right now.", color = Muted, fontSize = 13.sp)
+                        }
+                        for (s in crew) {
+                            Row(
+                                Modifier.fillMaxWidth().clickable {
+                                    close()
+                                    onOpen(s.id)
+                                }.padding(vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(Modifier.size(16.dp).background(crewColorFor(s.id), CircleShape))
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        s.title.ifBlank { s.project.ifBlank { "session" } },
+                                        color = InkLight,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        prettyPath(s.cwd),
+                                        color = Muted,
+                                        fontSize = 11.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                val statusLabel = when (s.status) {
+                                    "working" -> "working"
+                                    "waiting" -> "needs you"
+                                    else -> "idle"
+                                }
+                                Text(
+                                    statusLabel,
+                                    color = when (s.status) {
+                                        "waiting" -> Color(0xFFFF6B6B)
+                                        "working" -> CrewCyan
+                                        else -> Muted
+                                    },
+                                    fontSize = 11.sp,
+                                )
                             }
+                            HorizontalDivider(color = PanelBorder)
+                        }
+                        Spacer(Modifier.size(4.dp))
+                        TextButton(onClick = { close() }, modifier = Modifier.align(Alignment.End)) {
+                            Text("Close", color = CrewCyan)
                         }
                     }
                 }
-            },
-        )
+            }
+        }
     }
 }

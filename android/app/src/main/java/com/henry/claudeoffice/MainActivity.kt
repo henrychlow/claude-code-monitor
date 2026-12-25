@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,13 +25,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.henry.claudeoffice.ui.ArchiveScreen
 import com.henry.claudeoffice.ui.ClaudeOfficeTheme
-import com.henry.claudeoffice.ui.CrewCyan
+import com.henry.claudeoffice.ui.MapViewState
 import com.henry.claudeoffice.ui.OfficeScreen
 import com.henry.claudeoffice.ui.SessionScreen
 import com.henry.claudeoffice.ui.SettingsScreen
@@ -54,9 +52,8 @@ class MainActivity : ComponentActivity() {
         val store = SettingsStore(this)
         setContent {
             ClaudeOfficeTheme {
-                // space-coloured status bar area + cyan border so the phone's menu bar never overlaps the app UI
+                // reserve the status-bar strip so the phone's menu bar never overlaps the app UI
                 Column(Modifier.fillMaxSize().background(SpaceDark).statusBarsPadding()) {
-                    Box(Modifier.fillMaxWidth().height(3.dp).background(CrewCyan))
                     Box(Modifier.fillMaxWidth().weight(1f)) {
                         ClaudeOfficeApp(store, deepSession)
                     }
@@ -79,6 +76,7 @@ fun ClaudeOfficeApp(store: SettingsStore, deepSession: MutableState<String?>) {
     val snapshot by repo.snapshot.collectAsState()
     val connection by repo.connection.collectAsState()
     var screen by rememberSaveable { mutableStateOf("office") }
+    val mapState = remember { MapViewState() }
     var monitoring by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val tokenKey = store.token
@@ -101,6 +99,7 @@ fun ClaudeOfficeApp(store: SettingsStore, deepSession: MutableState<String?>) {
         screen == "office" -> OfficeScreen(
             snapshot = snapshot,
             connection = connection,
+            mapState = mapState,
             onOpen = { screen = "session:$it" },
             onArchive = { screen = "archive" },
             onSettings = { screen = "settings" },

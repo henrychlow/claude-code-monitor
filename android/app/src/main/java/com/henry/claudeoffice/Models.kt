@@ -1,0 +1,85 @@
+package com.henry.claudeoffice
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+
+@Serializable
+data class Snapshot(val sessions: List<Session> = emptyList())
+
+@Serializable
+data class Session(
+    val id: String = "",
+    val title: String = "",
+    val cwd: String = "",
+    val project: String = "",
+    val status: String = "idle",
+    val waitingFor: String? = null,
+    val activity: List<Activity> = emptyList(),
+    val usage: Usage = Usage(),
+    val context: ContextInfo = ContextInfo(),
+    val startedAt: String? = null,
+    val turnStartedAt: String? = null,
+    val lastActivity: String? = null,
+    val pending: List<Pending> = emptyList(),
+    val queue: List<QueuedPrompt> = emptyList(),
+)
+
+@Serializable
+data class Activity(
+    val at: String = "",
+    val kind: String = "text",
+    val text: String = "",
+    val tool: String? = null,
+    val error: Boolean = false,
+)
+
+@Serializable
+data class Usage(val input: Long = 0, val output: Long = 0, val cacheRead: Long = 0, val cacheWrite: Long = 0)
+
+@Serializable
+data class ContextInfo(val tokens: Long = 0, val window: Long? = null)
+
+@Serializable
+data class Pending(
+    val id: String = "",
+    val sessionId: String = "",
+    val kind: String = "",
+    val toolName: String? = null,
+    val toolInput: JsonElement? = null,
+    val questions: List<Question> = emptyList(),
+    val createdAt: String = "",
+    val expiresAt: String = "",
+)
+
+@Serializable
+data class Question(
+    val question: String = "",
+    val header: String = "",
+    val options: List<Option> = emptyList(),
+    val multiSelect: Boolean = false,
+)
+
+@Serializable
+data class Option(val label: String = "", val description: String = "")
+
+@Serializable
+data class QueuedPrompt(val id: String = "", val text: String = "", val createdAt: String = "")
+
+@Serializable
+data class ArchiveEntry(
+    val id: String = "",
+    val title: String = "",
+    val cwd: String = "",
+    val project: String = "",
+    val lastActivity: String? = null,
+)
+
+@Serializable
+data class ArchiveResponse(val sessions: List<ArchiveEntry> = emptyList())
+
+val AppJson = Json {
+    ignoreUnknownKeys = true
+    encodeDefaults = true
+    explicitNulls = false
+}

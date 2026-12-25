@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.henry.claude-office</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/dev/.nvm/versions/node/v26.15.1/bin/node</string>
+    <string>/Users/dev/Projects/claude-office/server/src/server.mjs</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>CLAUDE_OFFICE_HOST</key>
+    <string>100.x.y.z</string>
+    <key>CLAUDE_OFFICE_PORT</key>
+    <string>8765</string>
+    <key>PATH</key>
+    <string>/Users/dev/.nvm/versions/node/v26.15.1/bin:/Users/dev/.local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>/Users/dev/.claude-office/server.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/dev/.claude-office/server.log</string>
+</dict>
+</plist>

@@ -54,7 +54,33 @@ export class Registry {
       ...this.agentList.map((a) => a.sessionId),
       ...this.hooks.keys(),
       ...this.actions.list().map((a) => a.sessionId),
+      ...this.recentTranscriptIds(),
     ]);
+  }
+
+  recentTranscriptIds() {
+    const ids = [];
+    let dirs = [];
+    try {
+      dirs = readdirSync(this.projectsDir);
+    } catch {
+      return ids;
+    }
+    for (const d of dirs) {
+      let files = [];
+      try {
+        files = readdirSync(join(this.projectsDir, d));
+      } catch {
+        continue;
+      }
+      for (const f of files) {
+        if (!f.endsWith(".jsonl")) continue;
+        try {
+          if (this.now() - statSync(join(this.projectsDir, d, f)).mtimeMs <= this.windowMs) ids.push(basename(f, ".jsonl"));
+        } catch {}
+      }
+    }
+    return ids;
   }
 
   async summary(id) {
@@ -76,6 +102,8 @@ export class Registry {
     }
     const summary = summarizeTranscript(text);
     this.cache.set(id, { file, mtimeMs: st.mtimeMs, size: st.size, summary });
+    this.summaries ??= new Map();
+    this.summaries.set(id, summary);
     return { ...summary, file };
   }
 
@@ -124,7 +152,7 @@ export class Registry {
   }
 
   async archive(limit = 50) {
-    const inOffice = this.candidateIds();
+    const inOffice = new Set((await this.snapshot()).sessions.map((s) => s.id));
     const entries = [];
     let dirs = [];
     try {

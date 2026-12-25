@@ -3,8 +3,10 @@ package com.henry.claudeoffice.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -12,10 +14,12 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,9 +27,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.henry.claudeoffice.Api
 import com.henry.claudeoffice.SettingsStore
 import com.henry.claudeoffice.normalizeBaseUrl
@@ -45,22 +51,41 @@ fun SettingsScreen(
     var showToken by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedTextColor = InkLight,
+        unfocusedTextColor = InkLight,
+        focusedBorderColor = CrewCyan,
+        unfocusedBorderColor = PanelBorder,
+        focusedLabelColor = CrewCyan,
+        unfocusedLabelColor = Muted,
+        cursorColor = CrewCyan,
+    )
 
-    Scaffold(topBar = {
-        TopAppBar(title = { Text("Settings") }, navigationIcon = { TextButton(onClick = onBack) { Text("Back") } })
-    }) { pad ->
+    Scaffold(
+        containerColor = SpaceDark,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            TopAppBar(
+                windowInsets = WindowInsets(0, 0, 0, 0),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = PanelDark, titleContentColor = InkLight),
+                title = { Text("Settings") },
+                navigationIcon = { TextButton(onClick = onBack) { Text("Back", color = CrewCyan) } },
+            )
+        },
+    ) { pad ->
         Column(
-            Modifier.fillMaxSize().padding(pad).padding(16.dp).verticalScroll(rememberScrollState()),
+            Modifier.fillMaxSize().padding(pad).navigationBarsPadding().padding(16.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text("Server URL") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text("Server URL") }, modifier = Modifier.fillMaxWidth(), colors = fieldColors)
             OutlinedTextField(
                 value = token,
                 onValueChange = { token = it },
                 label = { Text("Token (from ~/.claude-office/token)") },
                 visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
-                trailingIcon = { TextButton(onClick = { showToken = !showToken }) { Text(if (showToken) "Hide" else "Show") } },
+                trailingIcon = { TextButton(onClick = { showToken = !showToken }) { Text(if (showToken) "Hide" else "Show", color = CrewCyan) } },
                 modifier = Modifier.fillMaxWidth(),
+                colors = fieldColors,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(onClick = {
@@ -76,11 +101,13 @@ fun SettingsScreen(
                         status = runCatching { Api({ normalized }, { token.trim() }).health() }
                             .fold({ "Connection OK" }, { "Failed: ${it.message}" })
                     }
-                }) { Text("Test connection") }
+                }) { Text("Test connection", color = CrewCyan) }
             }
-            if (status.isNotEmpty()) Text(status)
+            if (status.isNotEmpty()) {
+                Text(status, color = if (status.startsWith("Failed")) Color(0xFFFF6B6B) else InkLight)
+            }
             if (monitoring) {
-                OutlinedButton(onClick = onStop) { Text("Disable monitoring") }
+                OutlinedButton(onClick = onStop) { Text("Disable monitoring", color = Color(0xFFFF6B6B)) }
             } else {
                 Button(onClick = {
                     store.serverUrl = normalizeBaseUrl(url)
@@ -88,7 +115,7 @@ fun SettingsScreen(
                     onStart()
                 }) { Text("Enable monitoring") }
             }
-            Text("Monitoring keeps a foreground connection so the phone notifies you when a session needs an answer.", color = Ink.copy(alpha = 0.6f))
+            Text("Monitoring keeps a foreground connection so the phone notifies you when a session needs an answer.", color = Muted, fontSize = 12.sp)
         }
     }
 }

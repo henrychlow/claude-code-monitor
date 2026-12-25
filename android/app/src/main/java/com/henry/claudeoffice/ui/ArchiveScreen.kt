@@ -1,25 +1,37 @@
 package com.henry.claudeoffice.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -37,28 +49,50 @@ fun ArchiveScreen(repo: Repository, onOpen: (String) -> Unit, onBack: () -> Unit
         runCatching { repo.archive() }.onSuccess { items = it; err = null }.onFailure { err = it.message ?: "Failed" }
     }
     Scaffold(
-        containerColor = OfficeWall,
+        containerColor = SpaceDark,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
+                windowInsets = WindowInsets(0, 0, 0, 0),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = PanelDark, titleContentColor = InkLight),
                 title = { Text("Archive") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
+                navigationIcon = { TextButton(onClick = onBack) { Text("Back", color = CrewCyan) } },
             )
         },
     ) { pad ->
         when {
             err != null -> Column(Modifier.padding(pad).padding(16.dp)) {
-                Text("Failed: $err", color = AlertRed)
-                TextButton(onClick = { items = null; err = null; attempt++ }) { Text("Retry") }
+                Text("Failed: $err", color = Color(0xFFFF6B6B))
+                TextButton(onClick = { items = null; err = null; attempt++ }) { Text("Retry", color = CrewCyan) }
             }
-            items == null -> Text("Loading…", Modifier.padding(pad).padding(16.dp))
-            items!!.isEmpty() -> Text("No archived sessions", Modifier.padding(pad).padding(16.dp), color = Ink.copy(alpha = 0.6f))
-            else -> LazyColumn(Modifier.fillMaxSize().padding(pad)) {
+            items == null -> Text("Loading…", color = Muted, modifier = Modifier.padding(pad).padding(16.dp))
+            items!!.isEmpty() -> Text("No archived sessions", color = Muted, modifier = Modifier.padding(pad).padding(16.dp))
+            else -> LazyColumn(Modifier.fillMaxSize().padding(pad).navigationBarsPadding()) {
                 items(items!!, key = { it.id }) { e ->
-                    Column(Modifier.fillMaxWidth().clickable { onOpen(e.id) }.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                        Text(e.title.ifBlank { e.id.take(8) }, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${e.project} · ${e.lastActivity ?: ""}", fontSize = 11.sp, color = Ink.copy(alpha = 0.6f))
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onOpen(e.id) }.padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.size(10.dp).background(crewColorFor(e.id), CircleShape))
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                e.title.ifBlank { e.id.take(8) },
+                                color = InkLight,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                prettyPath(e.cwd).ifBlank { e.project },
+                                fontSize = 11.sp,
+                                color = Muted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
-                    HorizontalDivider()
+                    HorizontalDivider(color = PanelBorder)
                 }
             }
         }

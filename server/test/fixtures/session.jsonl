@@ -1,0 +1,8 @@
+{"type":"assistant","isSidechain":true,"timestamp":"2026-12-25T09:59:00Z","message":{"id":"side","role":"assistant","content":[{"type":"text","text":"sidechain"}],"usage":{"input_tokens":9999,"output_tokens":9999}}}
+{"type":"user","timestamp":"2026-12-25T09:59:30Z","cwd":"/Users/dev/Projects/demo","message":{"role":"user","content":"<command-name>/clear</command-name>"}}
+{"type":"user","timestamp":"2026-12-25T10:00:00Z","cwd":"/Users/dev/Projects/demo","message":{"role":"user","content":"Fix the login bug"}}
+{"type":"assistant","timestamp":"2026-12-25T10:00:05Z","message":{"id":"m1","role":"assistant","content":[{"type":"thinking","thinking":"Let me look"},{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"npm test"}}],"usage":{"input_tokens":100,"output_tokens":50,"cache_read_input_tokens":1000,"cache_creation_input_tokens":10}}}
+{"type":"user","timestamp":"2026-12-25T10:00:10Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","is_error":true,"content":"Error: boom"}]}}
+{"type":"assistant","timestamp":"2026-12-25T10:00:05.500Z","message":{"id":"m1","role":"assistant","content":[{"type":"thinking","thinking":"Let me look"},{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"npm test"}}],"usage":{"input_tokens":100,"output_tokens":50,"cache_read_input_tokens":1000,"cache_creation_input_tokens":10}}}
+{"type":"assistant","timestamp":"2026-12-25T10:00:20Z","message":{"id":"m2","role":"assistant","content":[{"type":"text","text":"All done"}],"usage":{"input_tokens":200,"output_tokens":30,"cache_read_input_tokens":2000,"cache_creation_input_tokens":0}}}
+{"type":"assistant","message":{"id":"m3","content":[{"type":"text","text":"partial

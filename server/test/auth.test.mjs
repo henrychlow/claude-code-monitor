@@ -28,3 +28,12 @@ test("isLocalRequest accepts loopback and own host, rejects other hosts", () => 
   }
   assert.equal(isLocalRequest({ socket: { remoteAddress: "100.x.y.z" } }, host), false);
 });
+
+test("startup message never prints the token to a non-TTY log", async () => {
+  const { startupTokenMessage } = await import("../src/auth.mjs");
+  assert.match(startupTokenMessage({ fresh: true, token: "secret123", stateDir: "/x", isTTY: true }), /secret123/);
+  const log = startupTokenMessage({ fresh: true, token: "secret123", stateDir: "/x", isTTY: false });
+  assert.ok(!log.includes("secret123"));
+  assert.match(log, /\/x\/token/);
+  assert.equal(startupTokenMessage({ fresh: false, token: "secret123", stateDir: "/x", isTTY: false }), "");
+});

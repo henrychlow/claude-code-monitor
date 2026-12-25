@@ -30,3 +30,24 @@ test("maxActivity keeps the tail", () => {
   const s = summarizeTranscript(text, { maxActivity: 2 });
   assert.deepEqual(s.activity.map((a) => a.kind), ["result", "text"]);
 });
+
+test("streamed response split across lines keeps every block and counts usage once", () => {
+  const streamed = readFileSync(new URL("./fixtures/session-streamed.jsonl", import.meta.url), "utf8");
+  const s = summarizeTranscript(streamed);
+  assert.deepEqual(s.activity.map((a) => a.kind), ["thought", "tool", "text"]);
+  assert.deepEqual(s.usage, { input: 10, output: 5, cacheRead: 0, cacheWrite: 0 });
+});
+
+test("top-level isMeta lines are neither title nor turn start", () => {
+  const meta = [
+    JSON.stringify({ type: "user", timestamp: "2026-12-25T11:00:05Z", message: { role: "user", content: "Real task" } }),
+    JSON.stringify({ type: "user", isMeta: true, timestamp: "2026-12-25T11:00:09Z", message: { role: "user", content: "<local-command-stdout>out</local-command-stdout>" } }),
+  ].join("\n");
+  const s = summarizeTranscript(meta);
+  assert.equal(s.title, "Real task");
+  assert.equal(s.turnStartedAt, "2026-12-25T11:00:05Z");
+});
+
+test("maxActivity 0 yields empty activity", () => {
+  assert.equal(summarizeTranscript(text, { maxActivity: 0 }).activity.length, 0);
+});

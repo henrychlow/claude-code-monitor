@@ -38,3 +38,10 @@ export function isLocalRequest(req, hostIp) {
   const addr = (req.socket?.remoteAddress ?? "").replace(/^::ffff:/, "");
   return addr === "127.0.0.1" || addr === "::1" || (hostIp && addr === hostIp);
 }
+
+export function startupTokenMessage({ fresh, token, stateDir, isTTY }) {
+  if (!fresh) return "";
+  return isTTY
+    ? `Claude Office token (paste into app Settings): ${token}`
+    : `Claude Office token created at ${stateDir}/token (read it to paste into app Settings)`;
+}

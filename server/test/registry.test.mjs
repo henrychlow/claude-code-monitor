@@ -81,3 +81,22 @@ test("hook context_window object is normalized to a number", async () => {
   const { sessions } = await registry.snapshot();
   assert.equal(sessions.find((s) => s.id === "a").context.window, 1000000);
 });
+
+test("archived sessions are still fetchable by id", async () => {
+  const { registry } = await setup();
+  const b = await registry.session("b");
+  assert.equal(b.title, "Old task");
+  assert.equal(b.status, "idle");
+});
+
+test("agent cwd/waiting status used when no transcript yet", async () => {
+  const root = mkdtempSync(join(tmpdir(), "co-reg2-"));
+  const agents = async () => [{ sessionId: "z", status: "waiting", cwd: "/p/z", name: "Zed", waitingFor: "input needed" }];
+  const registry = new Registry({ projectsDir: root, agents, actions: new ActionStore(), queue: new PromptQueue(), now: () => NOW });
+  await registry.refresh();
+  assert.equal(registry.cwd("z"), "/p/z");
+  const { sessions } = await registry.snapshot();
+  assert.equal(sessions[0].project, "z");
+  assert.equal(sessions[0].status, "waiting");
+  assert.equal(registry.activeCount(), 1);
+});

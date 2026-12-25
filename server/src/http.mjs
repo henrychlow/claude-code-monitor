@@ -58,9 +58,11 @@ export function createServer(deps) {
   };
 
   function spawnNow(sessionId, text) {
+    const cwd = registry.cwd(sessionId);
+    if (!cwd) return false;
     spawnResume({
       sessionId,
-      cwd: registry.cwd(sessionId) ?? "",
+      cwd,
       mode: registry.permissionMode(sessionId),
       text,
       onExit: () => {
@@ -68,10 +70,11 @@ export function createServer(deps) {
         flush(sessionId);
       },
     });
+    return true;
   }
 
   function flush(sessionId) {
-    if (isPhoneTurn(sessionId) || registry.agentStatus(sessionId) === "busy" || actions.forSession(sessionId).length) return;
+    if (isPhoneTurn(sessionId) || registry.isBusy(sessionId) || actions.forSession(sessionId).length) return;
     if (!queue.size(sessionId)) return;
     const cwd = registry.cwd(sessionId);
     if (!cwd) return; // leave queued until cwd is known
@@ -127,13 +130,13 @@ export function createServer(deps) {
       if (typeof body.text !== "string" || !body.text.trim()) return send(res, 400, { error: "text required" });
       const s = await registry.session(sessionId);
       if (!s) return send(res, 404, { error: "session not found" });
-      const busy = registry.agentStatus(sessionId) === "busy" || isPhoneTurn(sessionId) || s.pending.length > 0 || queue.size(sessionId) > 0;
+      const busy = registry.isBusy(sessionId) || isPhoneTurn(sessionId) || s.pending.length > 0 || queue.size(sessionId) > 0;
       if (busy) {
         const item = queue.enqueue(sessionId, body.text);
         notify();
         return send(res, 200, { queued: true, id: item.id });
       }
-      spawnNow(sessionId, body.text);
+      if (!spawnNow(sessionId, body.text)) return send(res, 409, { error: "session cwd unknown" });
       return send(res, 200, { queued: false });
     }
 

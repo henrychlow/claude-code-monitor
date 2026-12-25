@@ -45,3 +45,19 @@ test("spawnResume passes prompt via stdin untouched and tracks phone turn", asyn
   assert.equal(readFileSync(out, "utf8"), text);
   assert.deepEqual(events, ["start:sess-1:true", "exit:sess-1:false"]);
 });
+
+test("queue persists to file across instances", () => {
+  const dir = mkdtempSync(join(tmpdir(), "co-q-"));
+  const file = join(dir, "queues.json");
+  const q1 = new PromptQueue({ file });
+  q1.enqueue("s1", "first");
+  q1.enqueue("s1", "second");
+  const q2 = new PromptQueue({ file });
+  assert.deepEqual(q2.list("s1").map((i) => i.text), ["first", "second"]);
+  q2.drain("s1");
+  const q3 = new PromptQueue({ file });
+  assert.deepEqual(q3.list("s1").map((i) => i.text), ["second"]);
+  q3.cancel("s1", q3.list("s1")[0].id);
+  const q4 = new PromptQueue({ file });
+  assert.equal(q4.size("s1"), 0);
+});

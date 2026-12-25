@@ -212,3 +212,22 @@ test("archive lists old transcript, delete queue works, SSE streams state", asyn
   await post(base, "/api/sessions/a/decision", { actionId: actions.list()[0].id, answers: { "Pick?": "A" } });
   await hookRes;
 });
+
+test("prompt to archived session works and prompt to waiting agent queues", async (t) => {
+  const { base, spawned } = await start(t, { agents: [{ sessionId: "a", status: "waiting", cwd: "/p/x", waitingFor: "input needed" }] });
+  const r = await post(base, "/api/sessions/old/prompt", { text: "back to old" });
+  assert.deepEqual(await r.json(), { queued: false });
+  assert.equal(spawned[0].sessionId, "old");
+  assert.equal(spawned[0].cwd, "/p/x");
+  const q = await post(base, "/api/sessions/a/prompt", { text: "wait for me" });
+  assert.equal((await q.json()).queued, true);
+});
+
+test("agent cwd is used for a session without transcript", async (t) => {
+  const { base, spawned } = await start(t, { agents: [{ sessionId: "z", status: "idle", cwd: "/p/z", name: "Zed", waitingFor: null }] });
+  const snap = await (await get(base, "/api/state")).json();
+  assert.equal(snap.sessions.find((s) => s.id === "z").project, "z");
+  const r = await post(base, "/api/sessions/z/prompt", { text: "hi" });
+  assert.equal((await r.json()).queued, false);
+  assert.equal(spawned[0].cwd, "/p/z");
+});

@@ -32,7 +32,12 @@ export class Registry {
   }
 
   cwd(id) {
-    return this.hooks.get(id)?.cwd ?? this.summaries?.get(id)?.cwd ?? null;
+    return this.hooks.get(id)?.cwd ?? this.summaries?.get(id)?.cwd ?? this.agentList.find((a) => a.sessionId === id)?.cwd ?? null;
+  }
+
+  isBusy(id) {
+    const st = this.agentStatus(id);
+    return st === "busy" || st === "waiting";
   }
 
   permissionMode(id) {
@@ -110,18 +115,28 @@ export class Registry {
     return { ...summary, file };
   }
 
-  async build(id, activityLimit) {
+  async build(id, activityLimit, { includeOutside = false } = {}) {
     const agent = this.agentList.find((a) => a.sessionId === id);
+    const hook = this.hooks.get(id);
     const summary = this.summaries?.get(id) ?? (await this.summary(id));
     const pending = this.actions.forSession(id);
     const queue = this.queue.list(id);
     const phoneTurn = this.isPhoneTurn(id);
     const lastActivity = summary?.lastActivity ?? null;
     const recent = lastActivity && this.now() - Date.parse(lastActivity) <= this.windowMs;
-    if (!agent && !pending.length && !queue.length && !phoneTurn && !recent) return null;
-    const status = pending.length ? "waiting" : agent?.status === "busy" || phoneTurn ? "working" : "idle";
-    const cwd = this.cwd(id) ?? summary?.cwd ?? "";
-    const hook = this.hooks.get(id);
+    if (includeOutside) {
+      if (!summary && !agent && !hook && !pending.length && !queue.length && !phoneTurn) return null;
+    } else if (!agent && !pending.length && !queue.length && !phoneTurn && !recent) {
+      return null;
+    }
+    const status = pending.length
+      ? "waiting"
+      : agent?.status === "waiting"
+        ? "waiting"
+        : agent?.status === "busy" || phoneTurn
+          ? "working"
+          : "idle";
+    const cwd = this.cwd(id) ?? "";
     return {
       id,
       title: summary?.title || agent?.name || id.slice(0, 8),
@@ -151,7 +166,7 @@ export class Registry {
   }
 
   async session(id, { activityLimit = 200 } = {}) {
-    return this.build(id, activityLimit);
+    return this.build(id, activityLimit, { includeOutside: true });
   }
 
   async archive(limit = 50) {
@@ -198,6 +213,6 @@ export class Registry {
   }
 
   activeCount() {
-    return this.agentList.filter((a) => a.status === "busy").length + this.actions.list().length;
+    return this.agentList.filter((a) => a.status === "busy" || a.status === "waiting").length + this.actions.list().length;
   }
 }

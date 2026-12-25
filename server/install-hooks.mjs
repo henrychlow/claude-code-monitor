@@ -41,7 +41,7 @@ settings.hooks ??= {};
 
 if (mode === "install") {
   const backup = file + ".bak-claude-office";
-  if (!existsSync(backup)) copyFileSync(file, backup);
+  if (existsSync(file) && !existsSync(backup)) copyFileSync(file, backup);
   for (const [event, entry] of Object.entries(ourHooks())) {
     settings.hooks[event] = [...stripOurs(settings.hooks[event]), entry];
   }

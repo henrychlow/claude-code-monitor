@@ -96,3 +96,13 @@ test("installer is idempotent, preserves unrelated hooks, uninstall restores", a
   await run("uninstall");
   assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), original);
 });
+
+test("installer creates settings file when it does not exist", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "co-noset-"));
+  const file = join(dir, "settings.json");
+  await new Promise((resolve, reject) =>
+    execFile(process.execPath, [INSTALLER, "install", "--settings", file], (err, stdout, stderr) => (err ? reject(new Error(stderr)) : resolve(stdout))),
+  );
+  const s = JSON.parse(readFileSync(file, "utf8"));
+  assert.equal(s.hooks.PermissionRequest.length, 1);
+});

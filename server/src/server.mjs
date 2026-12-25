@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
-import { loadOrCreateToken } from "./auth.mjs";
+import { loadOrCreateToken, startupTokenMessage } from "./auth.mjs";
 import { listAgents } from "./agents.mjs";
 import { ActionStore } from "./actions.mjs";
 import { PromptQueue } from "./queue.mjs";
@@ -17,10 +17,11 @@ const PROJECTS_DIR = process.env.CLAUDE_OFFICE_PROJECTS_DIR || join(homedir(), "
 
 const fresh = !existsSync(join(STATE_DIR, "token"));
 const token = await loadOrCreateToken(STATE_DIR);
-if (fresh) console.log(`Claude Office token (paste into app Settings): ${token}`);
+const startupMsg = startupTokenMessage({ fresh, token, stateDir: STATE_DIR, isTTY: !!process.stdout.isTTY });
+if (startupMsg) console.log(startupMsg);
 
 const actions = new ActionStore({ waitMs: 280_000 });
-const queue = new PromptQueue();
+const queue = new PromptQueue({ file: join(STATE_DIR, "queues.json") });
 const registry = new Registry({ projectsDir: PROJECTS_DIR, agents: () => listAgents(), actions, queue, isPhoneTurn });
 const server = createServer({ token, hostIp: HOST, registry, actions, queue, spawnResume, isPhoneTurn });
 

@@ -1,6 +1,32 @@
+# macOS
+.DS_Store
+
+# Agent tooling state
 .superpowers/
+
+# Android / Gradle build outputs
+.gradle/
 android/.gradle/
+build/
 android/build/
 android/app/build/
+android/captures/
+*.apk
+*.aab
+*.iml
+android/.idea/
 android/local.properties
-.DS_Store
+local.properties
+
+# Node / server runtime
+node_modules/
+server/node_modules/
+*.log
+server/*.log
+
+# Secrets and local state (token lives in ~/.claude-office/token, never in the repo)
+.claude-office/
+token
+.env
+*.keystore
+*.jks

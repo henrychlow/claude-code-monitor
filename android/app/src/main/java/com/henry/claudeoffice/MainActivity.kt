@@ -30,7 +30,9 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.henry.claudeoffice.ui.ArchiveScreen
 import com.henry.claudeoffice.ui.ClaudeOfficeTheme
+import com.henry.claudeoffice.ui.CubicleOfficeScreen
 import com.henry.claudeoffice.ui.MapViewState
+import com.henry.claudeoffice.ui.MetroOfficeScreen
 import com.henry.claudeoffice.ui.OfficeScreen
 import com.henry.claudeoffice.ui.SessionScreen
 import com.henry.claudeoffice.ui.SettingsScreen
@@ -77,6 +79,8 @@ fun ClaudeOfficeApp(store: SettingsStore, deepSession: MutableState<String?>) {
     val connection by repo.connection.collectAsState()
     var screen by rememberSaveable { mutableStateOf("office") }
     val mapState = remember { MapViewState() }
+    val metroState = remember { MapViewState() }
+    var themeKey by rememberSaveable { mutableStateOf(store.themeKey) }
     var monitoring by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val tokenKey = store.token
@@ -96,18 +100,37 @@ fun ClaudeOfficeApp(store: SettingsStore, deepSession: MutableState<String?>) {
     }
 
     when {
-        screen == "office" -> OfficeScreen(
-            snapshot = snapshot,
-            connection = connection,
-            mapState = mapState,
-            onOpen = { screen = "session:$it" },
-            onArchive = { screen = "archive" },
-            onSettings = { screen = "settings" },
-        )
+        screen == "office" -> when (AppTheme.fromKey(themeKey)) {
+            AppTheme.CUBICLES -> CubicleOfficeScreen(
+                snapshot = snapshot,
+                connection = connection,
+                onOpen = { screen = "session:$it" },
+                onArchive = { screen = "archive" },
+                onSettings = { screen = "settings" },
+            )
+            AppTheme.SPACESHIP -> OfficeScreen(
+                snapshot = snapshot,
+                connection = connection,
+                mapState = mapState,
+                onOpen = { screen = "session:$it" },
+                onArchive = { screen = "archive" },
+                onSettings = { screen = "settings" },
+            )
+            AppTheme.METRO -> MetroOfficeScreen(
+                snapshot = snapshot,
+                connection = connection,
+                mapState = metroState,
+                onOpen = { screen = "session:$it" },
+                onArchive = { screen = "archive" },
+                onSettings = { screen = "settings" },
+            )
+        }
         screen == "archive" -> ArchiveScreen(repo = repo, onOpen = { screen = "session:$it" }, onBack = { screen = "office" })
         screen == "settings" -> SettingsScreen(
             store = store,
             monitoring = monitoring,
+            theme = AppTheme.fromKey(themeKey),
+            onTheme = { themeKey = it.key; store.themeKey = it.key },
             onStart = {
                 monitoring = true
                 ContextCompat.startForegroundService(context, Intent(context, MonitorService::class.java))

@@ -1,5 +1,6 @@
 package com.henry.claudeoffice.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,6 +16,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -26,13 +28,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.henry.claudeoffice.Api
+import com.henry.claudeoffice.AppTheme
 import com.henry.claudeoffice.SettingsStore
 import com.henry.claudeoffice.normalizeBaseUrl
 import kotlinx.coroutines.launch
@@ -42,6 +47,8 @@ import kotlinx.coroutines.launch
 fun SettingsScreen(
     store: SettingsStore,
     monitoring: Boolean,
+    theme: AppTheme,
+    onTheme: (AppTheme) -> Unit,
     onStart: () -> Unit,
     onStop: () -> Unit,
     onBack: () -> Unit,
@@ -87,6 +94,20 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth(),
                 colors = fieldColors,
             )
+            Text("Theme", fontWeight = FontWeight.Bold, color = InkLight, modifier = Modifier.padding(top = 6.dp))
+            for (t in AppTheme.entries) {
+                Row(
+                    Modifier.fillMaxWidth().clickable { onTheme(t) }.padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(selected = theme == t, onClick = { onTheme(t) })
+                    Column(Modifier.padding(start = 4.dp)) {
+                        Text(t.label, color = InkLight, fontWeight = FontWeight.SemiBold)
+                        Text(t.blurb, color = Muted, fontSize = 11.sp)
+                    }
+                }
+            }
+            Text("Server", fontWeight = FontWeight.Bold, color = InkLight, modifier = Modifier.padding(top = 6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(onClick = {
                     store.serverUrl = normalizeBaseUrl(url)

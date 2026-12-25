@@ -178,8 +178,14 @@ private suspend fun animateView(state: MapViewState, targetZ: Float, targetP: Of
 private fun clampPan(p: Offset, z: Float, vw: Float, vh: Float, mw: Float, mh: Float): Offset {
     val cw = mw * z
     val ch = mh * z
-    fun axis(v: Float, view: Float, content: Float): Float =
-        if (content <= view) (view - content) / 2f else v.coerceIn(view - content, 0f)
+    // overscroll margin lets you keep dragging the map past its edges (e.g. pull it down when its top is at the top)
+    val margin = min(vw, vh) * 0.30f
+    fun axis(v: Float, view: Float, content: Float): Float {
+        val base = (view - content) / 2f
+        val minV = if (content <= view) base else (view - content)
+        val maxV = if (content <= view) base else 0f
+        return v.coerceIn(minV - margin, maxV + margin)
+    }
     return Offset(axis(p.x, vw, cw), axis(p.y, vh, ch))
 }
 

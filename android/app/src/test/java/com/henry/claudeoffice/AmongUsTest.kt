@@ -8,7 +8,8 @@ import com.henry.claudeoffice.ui.crewPlacements
 import com.henry.claudeoffice.ui.groupEnd
 import com.henry.claudeoffice.ui.prettyPath
 import com.henry.claudeoffice.ui.roomIdFor
-import com.henry.claudeoffice.ui.stepIndices
+import com.henry.claudeoffice.ui.PromptGroup
+import com.henry.claudeoffice.ui.promptGroups
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -77,17 +78,20 @@ class AmongUsTest {
     }
 }
 
-class StepIndicesTest {
+class PromptGroupsTest {
+    private fun a(kind: String) = Activity(kind = kind, text = kind)
+
     @Test
-    fun stepsExcludeThoughtsAndStopAtNextPrompt() {
-        val acts = listOf(
-            Activity(kind = "user", text = "p1"),
-            Activity(kind = "thought", text = "hmm"),
-            Activity(kind = "tool", tool = "Bash", text = "ls"),
-            Activity(kind = "result", text = "ok"),
-            Activity(kind = "user", text = "p2"),
-        )
-        assertEquals(listOf(2, 3), stepIndices(acts, 0))
-        assertEquals(emptyList<Int>(), stepIndices(acts, 4))
+    fun newestPromptFirstItemsChronologicalOrphansLast() {
+        val acts = listOf(a("thought"), a("user"), a("thought"), a("tool"), a("user"), a("text"))
+        val groups = promptGroups(acts)
+        assertEquals(listOf(PromptGroup(4, listOf(5)), PromptGroup(1, listOf(2, 3)), PromptGroup(-1, listOf(0))), groups)
+    }
+
+    @Test
+    fun emptyPromptGroupAndNoPrompts() {
+        assertEquals(listOf(PromptGroup(1, listOf(2)), PromptGroup(0, emptyList())), promptGroups(listOf(a("user"), a("user"), a("text"))))
+        assertEquals(listOf(PromptGroup(-1, listOf(0, 1))), promptGroups(listOf(a("tool"), a("text"))))
+        assertEquals(emptyList<PromptGroup>(), promptGroups(emptyList()))
     }
 }

@@ -118,9 +118,22 @@ fun groupEnd(activity: List<Activity>, userIndex: Int): Int {
     return i
 }
 
-// Indices of the expandable thought/command rows under one user prompt (thoughts stay collapsed separately).
-fun stepIndices(activity: List<Activity>, userIndex: Int): List<Int> =
-    (userIndex + 1 until groupEnd(activity, userIndex)).filter { activity[it].kind != "thought" }
+data class PromptGroup(val promptIndex: Int, val items: List<Int>)
+
+// Each user prompt with the activity that follows it until the next prompt; groups newest prompt first,
+// items inside a group stay chronological. Leading orphan items (when the transcript slice cuts a prompt) come last.
+fun promptGroups(activity: List<Activity>): List<PromptGroup> {
+    val prompts = activity.indices.filter { activity[it].kind == "user" }
+    if (prompts.isEmpty()) return if (activity.isEmpty()) emptyList() else listOf(PromptGroup(-1, activity.indices.toList()))
+    val groups = mutableListOf<PromptGroup>()
+    for ((i, p) in prompts.withIndex()) {
+        val end = prompts.getOrNull(i + 1) ?: activity.size
+        groups.add(PromptGroup(p, (p + 1 until end).toList()))
+    }
+    groups.reverse()
+    if (prompts.first() > 0) groups.add(PromptGroup(-1, (0 until prompts.first()).toList()))
+    return groups
+}
 
 fun activityLabel(a: Activity): String = when (a.kind) {
     "tool" -> a.tool ?: "tool"

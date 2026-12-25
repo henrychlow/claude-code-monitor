@@ -66,7 +66,7 @@ import com.henry.claudeoffice.Session
 import com.henry.claudeoffice.buildAnswers
 import com.henry.claudeoffice.canSubmit
 import com.henry.claudeoffice.visiblePending
-import com.henry.claudeoffice.ui.stepIndices
+import com.henry.claudeoffice.ui.promptGroups
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
@@ -252,23 +252,34 @@ fun SessionScreen(sessionId: String, live: Session?, repo: Repository, onBack: (
             if (acts.isEmpty()) {
                 item { Text("No activity yet", color = Muted, fontSize = 12.sp) }
             } else {
-                itemsIndexed(acts) { idx, a ->
-                    if (a.kind == "user") {
-                        val steps = stepIndices(acts, idx)
-                        val allExpanded = steps.isNotEmpty() && steps.all { it in expanded.value }
-                        UserPromptBubble(
-                            text = a.text,
-                            crewColor = crewColor,
-                            hasGroup = steps.isNotEmpty(),
-                            allExpanded = allExpanded,
-                            onToggleGroup = {
-                                val set = steps.toSet()
-                                expanded.value = if (allExpanded) expanded.value - set else expanded.value + set
-                            },
-                        )
-                    } else {
+                val groups = promptGroups(acts)
+                for (g in groups) {
+                    val allExpanded = g.items.isNotEmpty() && g.items.all { it in expanded.value }
+                    val toggleAll = {
+                        val set = g.items.toSet()
+                        expanded.value = if (allExpanded) expanded.value - set else expanded.value + set
+                    }
+                    if (g.promptIndex >= 0) {
+                        item(key = "prompt:${g.promptIndex}") {
+                            UserPromptBubble(
+                                text = acts[g.promptIndex].text,
+                                crewColor = crewColor,
+                                hasGroup = g.items.isNotEmpty(),
+                                allExpanded = allExpanded,
+                                onToggleGroup = toggleAll,
+                            )
+                        }
+                    } else if (g.items.isNotEmpty()) {
+                        item(key = "earlier") {
+                            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("Earlier", color = Muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                                TextButton(onClick = toggleAll) { Text(if (allExpanded) "Collapse all" else "Expand all", fontSize = 11.sp, color = CrewCyan) }
+                            }
+                        }
+                    }
+                    items(g.items, key = { idx -> "act:$idx:${acts[idx].at}:${acts[idx].kind}" }) { idx ->
                         ExpandableActivity(
-                            a = a,
+                            a = acts[idx],
                             expanded = idx in expanded.value,
                             onToggle = {
                                 expanded.value = if (idx in expanded.value) expanded.value - idx else expanded.value + idx
@@ -297,7 +308,7 @@ private fun UserPromptBubble(text: String, crewColor: Color, hasGroup: Boolean, 
         if (hasGroup) {
             TextButton(onClick = onToggleGroup, contentPadding = PaddingValues(horizontal = 6.dp)) {
                 Text(
-                    if (allExpanded) "Collapse thoughts & commands" else "Expand thoughts & commands",
+                    if (allExpanded) "Collapse all" else "Expand all",
                     fontSize = 11.sp,
                     color = CrewCyan,
                 )

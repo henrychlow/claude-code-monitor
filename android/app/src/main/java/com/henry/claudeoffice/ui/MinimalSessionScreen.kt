@@ -84,7 +84,7 @@ import com.henry.claudeoffice.Session
 import com.henry.claudeoffice.buildAnswers
 import com.henry.claudeoffice.canSubmit
 import com.henry.claudeoffice.visiblePending
-import com.henry.claudeoffice.ui.stepIndices
+import com.henry.claudeoffice.ui.promptGroups
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
@@ -228,23 +228,36 @@ fun MinimalSessionScreen(sessionId: String, live: Session?, repo: Repository, on
             if (acts.isEmpty()) {
                 item(key = "activity-empty") { Text("No activity yet", fontSize = 13.sp, color = cs.onSurfaceVariant) }
             } else {
-                itemsIndexed(acts, key = { idx, a -> "act:$idx:${a.at}:${a.kind}:${a.tool}" }) { idx, a ->
-                    if (a.kind == "user") {
-                        val steps = stepIndices(acts, idx)
-                        val allExpanded = steps.isNotEmpty() && steps.all { it in expanded.value }
-                        MinimalUserBubble(
-                            text = a.text,
-                            hasGroup = steps.isNotEmpty(),
-                            allExpanded = allExpanded,
-                            onToggleGroup = {
-                                val set = steps.toSet()
-                                expanded.value = if (allExpanded) expanded.value - set else expanded.value + set
-                            },
-                            modifier = Modifier.animateItemPlacement(),
-                        )
-                    } else {
+                val groups = promptGroups(acts)
+                for (g in groups) {
+                    val allExpanded = g.items.isNotEmpty() && g.items.all { it in expanded.value }
+                    val toggleAll = {
+                        val set = g.items.toSet()
+                        expanded.value = if (allExpanded) expanded.value - set else expanded.value + set
+                    }
+                    if (g.promptIndex >= 0) {
+                        item(key = "prompt:${g.promptIndex}") {
+                            MinimalUserBubble(
+                                text = acts[g.promptIndex].text,
+                                hasGroup = g.items.isNotEmpty(),
+                                allExpanded = allExpanded,
+                                onToggleGroup = toggleAll,
+                                modifier = Modifier.animateItemPlacement(),
+                            )
+                        }
+                    } else if (g.items.isNotEmpty()) {
+                        item(key = "earlier") {
+                            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("Earlier", fontSize = 12.sp, color = cs.onSurfaceVariant, modifier = Modifier.weight(1f))
+                                TextButton(onClick = toggleAll) {
+                                    Text(if (allExpanded) "Collapse all" else "Expand all", fontSize = 12.sp, color = cs.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+                    items(g.items, key = { idx -> "act:$idx:${acts[idx].at}:${acts[idx].kind}:${acts[idx].tool}" }) { idx ->
                         MinimalActivityRow(
-                            a = a,
+                            a = acts[idx],
                             expanded = idx in expanded.value,
                             onToggle = {
                                 expanded.value = if (idx in expanded.value) expanded.value - idx else expanded.value + idx
@@ -448,7 +461,7 @@ private fun MinimalUserBubble(text: String, hasGroup: Boolean, allExpanded: Bool
         }
         if (hasGroup) {
             TextButton(onClick = onToggleGroup, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                Text(if (allExpanded) "Hide steps" else "Show steps", fontSize = 12.sp, color = cs.onSurfaceVariant)
+                Text(if (allExpanded) "Collapse all" else "Expand all", fontSize = 12.sp, color = cs.onSurfaceVariant)
             }
         }
     }

@@ -7,10 +7,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -19,6 +22,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -41,10 +45,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.henry.claudeoffice.Activity
 import com.henry.claudeoffice.Pending
+import com.henry.claudeoffice.QueuedPrompt
 import com.henry.claudeoffice.Repository
 import com.henry.claudeoffice.Session
 import com.henry.claudeoffice.buildAnswers
@@ -62,11 +68,31 @@ fun SessionScreen(sessionId: String, live: Session?, repo: Repository, onBack: (
     var loadError by remember { mutableStateOf<String?>(null) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var draft by remember { mutableStateOf("") }
+    var feedback by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
 
     fun toast(msg: String) {
         scope.launch { snackbar.showSnackbar(msg) }
+    }
+
+    fun sendPrompt() {
+        val t = draft.trim()
+        if (t.isEmpty()) return
+        draft = ""
+        feedback = null
+        scope.launch {
+            runCatching { repo.prompt(sessionId, t) }
+                .onSuccess { queued ->
+                    feedback = (if (queued) "Queued for next turn" else "Sent to Claude") to false
+                    toast(if (queued) "Queued" else "Sent")
+                }
+                .onFailure {
+                    if (draft.isBlank()) draft = t
+                    feedback = (it.message ?: "Failed to send") to true
+                    toast(it.message ?: "Failed")
+                }
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -92,6 +118,18 @@ fun SessionScreen(sessionId: String, live: Session?, repo: Repository, onBack: (
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },
+        bottomBar = {
+            PromptBar(
+                draft = draft,
+                onDraft = { draft = it; feedback = null },
+                onSend = { sendPrompt() },
+                queue = s?.queue.orEmpty(),
+                onRemoveQueued = { qid ->
+                    scope.launch { runCatching { repo.deleteQueued(sessionId, qid) }.onFailure { toast(it.message ?: "Failed") } }
+                },
+                feedback = feedback,
+            )
+        },
     ) { pad ->
         if (s == null) {
             Text(loadError?.let { "Failed to load: $it" } ?: "Loading…", Modifier.padding(pad).padding(16.dp))
@@ -173,37 +211,6 @@ fun SessionScreen(sessionId: String, live: Session?, repo: Repository, onBack: (
                 items(s.activity) { a -> ActivityRow(a) }
             }
 
-            item {
-                Card(colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.7f))) {
-                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Prompt Claude", fontWeight = FontWeight.Bold)
-                        OutlinedTextField(value = draft, onValueChange = { draft = it }, modifier = Modifier.fillMaxWidth(), minLines = 2)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Button(enabled = draft.isNotBlank(), onClick = {
-                                val t = draft.trim()
-                                draft = ""
-                                scope.launch {
-                                    runCatching { repo.prompt(sessionId, t) }
-                                        .onSuccess { queued -> toast(if (queued) "Queued" else "Sent") }
-                                        .onFailure { if (draft.isBlank()) draft = t; toast(it.message ?: "Failed") }
-                                }
-                            }) { Text("Send") }
-                            Text("Phone-sent turns run detached — your open terminal won't show them.", fontSize = 10.sp, color = Ink.copy(alpha = 0.6f))
-                        }
-                    }
-                }
-            }
-            if (s.queue.isNotEmpty()) {
-                item { Text("Queued prompts", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp)) }
-                items(s.queue, key = { it.id }) { q ->
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(q.text, modifier = Modifier.weight(1f), fontFamily = FontFamily.Monospace, fontSize = 12.sp)
-                        TextButton(onClick = {
-                            scope.launch { runCatching { repo.deleteQueued(sessionId, q.id) }.onFailure { toast(it.message ?: "Failed") } }
-                        }) { Text("✕") }
-                    }
-                }
-            }
         }
     }
 }
@@ -323,6 +330,62 @@ private fun ActivityRow(a: Activity) {
                 fontFamily = if (isMono) FontFamily.Monospace else FontFamily.Default,
                 fontStyle = if (a.kind == "thought") FontStyle.Italic else FontStyle.Normal,
                 color = if (a.kind == "thought") Ink.copy(alpha = 0.65f) else Ink,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PromptBar(
+    draft: String,
+    onDraft: (String) -> Unit,
+    onSend: () -> Unit,
+    queue: List<QueuedPrompt>,
+    onRemoveQueued: (String) -> Unit,
+    feedback: Pair<String, Boolean>?,
+) {
+    Surface(color = Color(0xFFFFFAF0), shadowElevation = 10.dp, tonalElevation = 3.dp) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 10.dp, vertical = 8.dp)) {
+            if (queue.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.padding(bottom = 4.dp)) {
+                    for (q in queue) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "Queued: ${q.text}",
+                                modifier = Modifier.weight(1f),
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = Ink.copy(alpha = 0.75f),
+                            )
+                            TextButton(onClick = { onRemoveQueued(q.id) }) { Text("✕", fontSize = 12.sp) }
+                        }
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = onDraft,
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text("Prompt Claude…", fontSize = 14.sp) },
+                    maxLines = 4,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Color.White, unfocusedContainerColor = Color.White),
+                )
+                Button(onClick = onSend, enabled = draft.isNotBlank(), shape = RoundedCornerShape(14.dp)) { Text("Send") }
+            }
+            val fb = feedback
+            Text(
+                fb?.first ?: "Sent turns run detached — your terminal won't mirror them.",
+                fontSize = if (fb != null) 11.sp else 10.sp,
+                color = when {
+                    fb == null -> Ink.copy(alpha = 0.5f)
+                    fb.second -> AlertRed
+                    else -> Color(0xFF2E7D32)
+                },
+                modifier = Modifier.padding(top = 2.dp, start = 4.dp),
             )
         }
     }

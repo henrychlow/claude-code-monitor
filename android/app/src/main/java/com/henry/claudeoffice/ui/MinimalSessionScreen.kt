@@ -84,6 +84,7 @@ import com.henry.claudeoffice.Session
 import com.henry.claudeoffice.buildAnswers
 import com.henry.claudeoffice.canSubmit
 import com.henry.claudeoffice.visiblePending
+import com.henry.claudeoffice.ui.stepIndices
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
@@ -229,15 +230,15 @@ fun MinimalSessionScreen(sessionId: String, live: Session?, repo: Repository, on
             } else {
                 itemsIndexed(acts, key = { idx, a -> "act:$idx:${a.at}:${a.kind}:${a.tool}" }) { idx, a ->
                     if (a.kind == "user") {
-                        val end = groupEnd(acts, idx)
-                        val range = idx + 1 until end
-                        val allExpanded = !range.isEmpty() && range.all { it in expanded.value }
+                        val steps = stepIndices(acts, idx)
+                        val allExpanded = steps.isNotEmpty() && steps.all { it in expanded.value }
                         MinimalUserBubble(
                             text = a.text,
-                            hasGroup = end > idx + 1,
+                            hasGroup = steps.isNotEmpty(),
                             allExpanded = allExpanded,
                             onToggleGroup = {
-                                expanded.value = if (allExpanded) expanded.value - range.toSet() else expanded.value + range.toSet()
+                                val set = steps.toSet()
+                                expanded.value = if (allExpanded) expanded.value - set else expanded.value + set
                             },
                             modifier = Modifier.animateItemPlacement(),
                         )

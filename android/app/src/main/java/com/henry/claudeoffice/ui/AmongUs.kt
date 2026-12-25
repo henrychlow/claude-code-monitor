@@ -118,10 +118,14 @@ fun groupEnd(activity: List<Activity>, userIndex: Int): Int {
     return i
 }
 
+// Indices of the expandable thought/command rows under one user prompt (thoughts stay collapsed separately).
+fun stepIndices(activity: List<Activity>, userIndex: Int): List<Int> =
+    (userIndex + 1 until groupEnd(activity, userIndex)).filter { activity[it].kind != "thought" }
+
 fun activityLabel(a: Activity): String = when (a.kind) {
     "tool" -> a.tool ?: "tool"
     "result" -> "result"
-    "thought" -> "thought"
+    "thought" -> "Thinking"
     "user" -> "you"
     else -> "claude"
 }

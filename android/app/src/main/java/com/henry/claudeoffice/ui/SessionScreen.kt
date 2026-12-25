@@ -66,6 +66,7 @@ import com.henry.claudeoffice.Session
 import com.henry.claudeoffice.buildAnswers
 import com.henry.claudeoffice.canSubmit
 import com.henry.claudeoffice.visiblePending
+import com.henry.claudeoffice.ui.stepIndices
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
@@ -253,16 +254,16 @@ fun SessionScreen(sessionId: String, live: Session?, repo: Repository, onBack: (
             } else {
                 itemsIndexed(acts) { idx, a ->
                     if (a.kind == "user") {
-                        val end = groupEnd(acts, idx)
+                        val steps = stepIndices(acts, idx)
+                        val allExpanded = steps.isNotEmpty() && steps.all { it in expanded.value }
                         UserPromptBubble(
                             text = a.text,
                             crewColor = crewColor,
-                            hasGroup = end > idx + 1,
-                            allExpanded = end > idx + 1 && (idx + 1 until end).all { it in expanded.value },
+                            hasGroup = steps.isNotEmpty(),
+                            allExpanded = allExpanded,
                             onToggleGroup = {
-                                val range = (idx + 1 until end)
-                                val allOpen = range.none() || range.all { it in expanded.value }
-                                expanded.value = if (allOpen) expanded.value - range.toSet() else expanded.value + range.toSet()
+                                val set = steps.toSet()
+                                expanded.value = if (allExpanded) expanded.value - set else expanded.value + set
                             },
                         )
                     } else {

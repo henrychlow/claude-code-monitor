@@ -1,4 +1,4 @@
-# Claude Metro
+# Claude Pulse
 
 Monitor and steer Claude Code sessions running on your Mac from an Android phone over Tailscale.
 
@@ -68,7 +68,7 @@ In the app: **Settings** → Server URL `http://100.x.y.z:8765`, paste the token
 
 ## App icon
 
-The launcher icon is an adaptive vector icon (no PNG assets): a white metro train front on a deep navy (`#0B1F3A`) background with an SMRT-green line stripe and MRT-line badge dots. It is defined in `android/app/src/main/res/drawable/ic_launcher_foreground.xml`, `android/app/src/main/res/values/colors.xml` and `android/app/src/main/res/mipmap-anydpi-v26/ic_launcher*.xml`.
+The launcher icon is an adaptive vector icon (no PNG assets): a soft-blue pulse ring with a center dot (`#8AB4F8`) on the neutral dark `#0F1115` background. It is defined in `android/app/src/main/res/drawable/ic_launcher_foreground.xml`, `android/app/src/main/res/values/colors.xml` and `android/app/src/main/res/mipmap-anydpi-v26/ic_launcher*.xml`. The app was previously called Claude Metro (train theme) and Claude Office.
 
 ## Notes / Decisions
 

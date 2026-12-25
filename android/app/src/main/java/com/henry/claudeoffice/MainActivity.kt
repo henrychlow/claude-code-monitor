@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -55,12 +56,7 @@ class MainActivity : ComponentActivity() {
         }
         val store = SettingsStore(this)
         setContent {
-            // reserve the status-bar strip so the phone's menu bar never overlaps the app UI
-            Column(Modifier.fillMaxSize().background(SpaceDark).statusBarsPadding()) {
-                Box(Modifier.fillMaxWidth().weight(1f)) {
-                    ClaudeOfficeApp(store, deepSession)
-                }
-            }
+            ClaudeOfficeApp(store, deepSession)
         }
     }
 
@@ -100,6 +96,10 @@ fun ClaudeOfficeApp(store: SettingsStore, deepSession: MutableState<String?>) {
     }
 
     AppThemeWrapper(AppTheme.fromKey(themeKey)) {
+        val cs = MaterialTheme.colorScheme
+        // theme-coloured status-bar strip so the phone's menu bar never overlaps the app UI
+        Column(Modifier.fillMaxSize().background(cs.background).statusBarsPadding()) {
+        Box(Modifier.fillMaxWidth().weight(1f)) {
         when {
             screen == "office" -> when (AppTheme.fromKey(themeKey)) {
                 AppTheme.MINIMAL -> MinimalHomeScreen(
@@ -160,6 +160,8 @@ fun ClaudeOfficeApp(store: SettingsStore, deepSession: MutableState<String?>) {
         }
         else -> {
             screen = "office"
+        }
+        }
         }
         }
     }

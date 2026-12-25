@@ -8,6 +8,7 @@ import com.henry.claudeoffice.ui.crewPlacements
 import com.henry.claudeoffice.ui.groupEnd
 import com.henry.claudeoffice.ui.prettyPath
 import com.henry.claudeoffice.ui.roomIdFor
+import com.henry.claudeoffice.ui.stepIndices
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -73,5 +74,20 @@ class AmongUsTest {
         assertTrue(activitySummary(Activity(kind = "thought", text = "line1\nline2")).startsWith("Thought · line1 line2"))
         assertEquals("Bash: {\"command\":\"ls\"}", activitySummary(Activity(kind = "tool", tool = "Bash", text = "{\"command\":\"ls\"}")))
         assertTrue(activitySummary(Activity(kind = "result", error = true, text = "boom")).startsWith("Error · "))
+    }
+}
+
+class StepIndicesTest {
+    @Test
+    fun stepsExcludeThoughtsAndStopAtNextPrompt() {
+        val acts = listOf(
+            Activity(kind = "user", text = "p1"),
+            Activity(kind = "thought", text = "hmm"),
+            Activity(kind = "tool", tool = "Bash", text = "ls"),
+            Activity(kind = "result", text = "ok"),
+            Activity(kind = "user", text = "p2"),
+        )
+        assertEquals(listOf(2, 3), stepIndices(acts, 0))
+        assertEquals(emptyList<Int>(), stepIndices(acts, 4))
     }
 }

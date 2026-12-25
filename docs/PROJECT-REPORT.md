@@ -226,3 +226,11 @@ After this report was written, the user asked to drop the cartoonish visuals: "j
 - README updated with Minimal as default.
 
 Everything else (server contract, hooks, SSE, queue, resume, notifications, tests) is unchanged. The existing cartoon themes are untouched and still reachable in Settings — no code deleted.
+
+## 11. Post-report update: rename to Claude Pulse, minimal icon, consistency pass
+
+- App renamed from "Claude Metro" to **"Claude Pulse"** (`strings.xml` app_name; README title). Launcher foreground redrawn as a minimalist soft-blue pulse ring + center dot (`#8AB4F8`) on `#0F1115`; `colors.xml` background updated.
+- Thinking is explicitly separate from steps: new pure helper `stepIndices(activity, userIndex)` (AmongUs.kt, tested in `StepIndicesTest`) returns only non-`thought` indices after a user prompt. The per-prompt "Show steps/Hide steps" toggle in both `MinimalSessionScreen` and `SessionScreen` now expands/collapses only commands/results/text; `thought` rows stay collapsed by default and expand individually (label now "Thinking").
+- Theme consistency: `SettingsScreen` and `ArchiveScreen` rewritten to use `MaterialTheme.colorScheme` tokens instead of hardcoded Among Us `CrewCyan`/`PanelDark`/etc. — fixes green/cyan accents on Settings buttons ("Back", "Show", "Test connection", radios, "Disable monitoring") and makes Settings/Archive match the active theme (Minimal neutral dark by default). Archive dots use `onSurfaceVariant` instead of per-session crew colors.
+- `MainActivity`: status-bar strip background now comes from the selected theme (`MaterialTheme.colorScheme.background`) inside `AppThemeWrapper` rather than hardcoded `SpaceDark`; the wrapper now owns the root `Column` with `statusBarsPadding`.
+- Tests still green (Android 34 unit tests incl. new StepIndicesTest, server 46); APK rebuilt.

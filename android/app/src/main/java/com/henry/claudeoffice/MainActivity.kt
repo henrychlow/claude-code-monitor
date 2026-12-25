@@ -29,9 +29,11 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.henry.claudeoffice.ui.ArchiveScreen
-import com.henry.claudeoffice.ui.ClaudeOfficeTheme
 import com.henry.claudeoffice.ui.CubicleOfficeScreen
 import com.henry.claudeoffice.ui.MapViewState
+import com.henry.claudeoffice.ui.MinimalHomeScreen
+import com.henry.claudeoffice.ui.MinimalSessionScreen
+import com.henry.claudeoffice.ui.AppThemeWrapper
 import com.henry.claudeoffice.ui.MetroOfficeScreen
 import com.henry.claudeoffice.ui.OfficeScreen
 import com.henry.claudeoffice.ui.SessionScreen
@@ -53,12 +55,10 @@ class MainActivity : ComponentActivity() {
         }
         val store = SettingsStore(this)
         setContent {
-            ClaudeOfficeTheme {
-                // reserve the status-bar strip so the phone's menu bar never overlaps the app UI
-                Column(Modifier.fillMaxSize().background(SpaceDark).statusBarsPadding()) {
-                    Box(Modifier.fillMaxWidth().weight(1f)) {
-                        ClaudeOfficeApp(store, deepSession)
-                    }
+            // reserve the status-bar strip so the phone's menu bar never overlaps the app UI
+            Column(Modifier.fillMaxSize().background(SpaceDark).statusBarsPadding()) {
+                Box(Modifier.fillMaxWidth().weight(1f)) {
+                    ClaudeOfficeApp(store, deepSession)
                 }
             }
         }
@@ -99,8 +99,16 @@ fun ClaudeOfficeApp(store: SettingsStore, deepSession: MutableState<String?>) {
         }
     }
 
-    when {
-        screen == "office" -> when (AppTheme.fromKey(themeKey)) {
+    AppThemeWrapper(AppTheme.fromKey(themeKey)) {
+        when {
+            screen == "office" -> when (AppTheme.fromKey(themeKey)) {
+                AppTheme.MINIMAL -> MinimalHomeScreen(
+                    snapshot = snapshot,
+                    connection = connection,
+                    onOpen = { screen = "session:$it" },
+                    onArchive = { screen = "archive" },
+                    onSettings = { screen = "settings" },
+                )
             AppTheme.CUBICLES -> CubicleOfficeScreen(
                 snapshot = snapshot,
                 connection = connection,
@@ -144,10 +152,15 @@ fun ClaudeOfficeApp(store: SettingsStore, deepSession: MutableState<String?>) {
         screen.startsWith("session:") -> {
             val id = screen.removePrefix("session:")
             val live = snapshot?.sessions?.firstOrNull { it.id == id }
-            SessionScreen(sessionId = id, live = live, repo = repo, onBack = { screen = "office" })
+            if (AppTheme.fromKey(themeKey) == AppTheme.MINIMAL) {
+                MinimalSessionScreen(sessionId = id, live = live, repo = repo, onBack = { screen = "office" })
+            } else {
+                SessionScreen(sessionId = id, live = live, repo = repo, onBack = { screen = "office" })
+            }
         }
         else -> {
             screen = "office"
+        }
         }
     }
 }

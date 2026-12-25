@@ -2,13 +2,14 @@
 
 Monitor and steer Claude Code sessions running on your Mac from an Android phone over Tailscale.
 
-The phone shows a live, pannable map of your sessions, rendered in one of three themes you pick in **Settings**:
+The phone shows a live view of your sessions in one of four themes you pick in **Settings**. **Minimal** is the default: a clean list of session cards with neutral colors and subtle animations. The other three are pannable map themes:
 
+- **Minimal** (default) — typography-driven session list and detail screens, tiny status dots, animated progress bars, expand-in transitions, no cartoons.
 - **Cubicles** — an office floor of cubicles, one per live session (working = typing, waiting = bouncing with a red `!`, idle = `z Z`).
 - **Among Us spaceship** — the sessions as crewmates moving around a spaceship.
 - **Train network** — a Singapore-MRT-inspired network: working sessions do their tasks at stations, idle sessions sit at depots, and waiting sessions are flagged for attention.
 
-Tap any place (cubicle, room, station) to open the session picker, then a session's detail screen: command history with your prompts plus expandable thoughts and tool commands, token and context-fill stats, elapsed time, pending approvals (approve/deny), `AskUserQuestion` prompts (pick options, multi-select, free text), and a pinned prompt box with a queue for follow-up turns. A foreground service streams events and posts notifications.
+Tap a session (or a place → session picker on the map themes) to open its detail screen: command history with your prompts plus expandable thoughts and tool commands, token and context-fill stats, elapsed time, pending approvals (approve/deny), `AskUserQuestion` prompts (pick options, multi-select, free text), and a pinned prompt box with a queue for follow-up turns. A foreground service streams events and posts notifications.
 
 ## Layout
 
@@ -53,7 +54,7 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 
 The debug APK is built to `android/app/build/outputs/apk/debug/app-debug.apk` (application id `com.henry.claudeoffice`).
 
-In the app: **Settings** → Server URL `http://100.x.y.z:8765`, paste the token from `~/.claude-office/token`, **Test connection**, pick a map theme, **Enable monitoring** (allow notifications; exempt the app from battery optimization). Keep the Tailscale VPN on.
+In the app: **Settings** → Server URL `http://100.x.y.z:8765`, paste the token from `~/.claude-office/token`, **Test connection**, pick a theme, **Enable monitoring** (allow notifications; exempt the app from battery optimization). Keep the Tailscale VPN on.
 
 ## Configuration (server env vars)
 
@@ -73,7 +74,7 @@ The launcher icon is an adaptive vector icon (no PNG assets): a white metro trai
 
 - Native Android app instead of a PWA: plain HTTP to the tailnet IP is already encrypted by Tailscale's WireGuard tunnel, and a foreground service replaces Web Push.
 - Token is generated once into `~/.claude-office/token` (mode `0600`) and never printed to non-TTY logs; it is never committed to the repo.
-- Map theme is a purely visual layer over the same session data; switch it any time in Settings without restarting monitoring.
+- Theme is a purely visual layer over the same session data; switch it any time in Settings without restarting monitoring.
 - No dollar-cost estimate — only tokens (input/output/cache read/write) and context fill.
 - Only `server/src/transcript.mjs` parses transcript JSONL; that format is internal to Claude Code and may change on upgrades.
 - Hook timeout is 300 s in settings; the server waits 280 s.

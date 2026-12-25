@@ -211,3 +211,18 @@ Wizard Academy tower, Beehive & garden, Metro/train network (chosen), Coral reef
 - Asked to be grilled thoroughly during design; afterwards delegated decisions ("I'll choose the recommended option for whatever question you ask me").
 - Wants honesty about unverified things; dislikes fake precision (no dollar cost), wants full paths with `~`, session names matching Mac Claude Code, own prompts visible, collapsible thoughts/commands, pinned prompt input, panel style matching theme, and generous spacing on maps.
 - Requested subagents for parallel work; this project's final UI themes were built by parallel subagents with contracts defined by the coordinator.
+
+---
+
+## 10. Post-report update: Minimal UI (current default)
+
+After this report was written, the user asked to drop the cartoonish visuals: "just create a simple ui… clean and minimalist, with animations". Implementation (this repo now):
+
+- `SettingsStore.kt`: added `AppTheme.MINIMAL("minimal", "Minimal", "Clean session list with subtle motion — no cartoons")`, made it the default (`themeKey` default and `fromKey` fallback). Settings theme picker auto-lists it via `AppTheme.entries`; the other three themes remain selectable.
+- `ui/MinimalTheme.kt`: `MinimalTheme` — neutral dark palette (`#0F1115` background, `#171A20` surface, `#8AB4F8` single accent, `#E88B8B` error) via `darkColorScheme` tokens; `AppThemeWrapper(theme, content)` selects MinimalTheme for MINIMAL and `ClaudeOfficeTheme` otherwise. `ClaudeOfficeApp` wraps its whole navigation in `AppThemeWrapper`, so Settings/Archive adapt to the selected theme's color scheme where they use tokens (they still hardcode some dark constants).
+- `ui/MinimalHome.kt`: `MinimalHomeScreen` — typography-driven session list: TopAppBar with "Sessions" + `ConnectionLine` (Crossfade + pulsing dot), staggered `AnimatedVisibility` fade/slide card entrance, `animateItemPlacement` for list order, `animateContentSize` cards, pulsing status dots, animated context progress bar (`animateFloatAsState`), "needs you" chip, breathing empty-state dot, 1s elapsed ticker. Cards show title, `prettyPath(cwd)`, status, elapsed, in/out tokens, context bar.
+- `ui/MinimalSessionScreen.kt` (built by subagent): neutral detail screen with the same functionality as `SessionScreen` — pending permission/question cards, token/context stats, activity history with `user` bubbles + collapsed/expandable thought/command rows, pinned prompt bar with queue — styled with `MaterialTheme.colorScheme` tokens and restrained animations (AnimatedVisibility, animateFloatAsState, pulsing dot, animateItemPlacement), no cartoon copy or art.
+- `MainActivity.kt`: office routing now has `AppTheme.MINIMAL → MinimalHomeScreen`; session routing uses `MinimalSessionScreen` when MINIMAL, else the existing themed `SessionScreen`.
+- README updated with Minimal as default.
+
+Everything else (server contract, hooks, SSE, queue, resume, notifications, tests) is unchanged. The existing cartoon themes are untouched and still reachable in Settings — no code deleted.

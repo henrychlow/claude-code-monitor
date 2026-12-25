@@ -14,7 +14,7 @@ class SettingsStore(context: Context) {
         set(value) = prefs.edit().putString("token", value).apply()
 
     var themeKey: String
-        get() = prefs.getString("theme", null) ?: AppTheme.METRO.key
+        get() = prefs.getString("theme", null) ?: AppTheme.MINIMAL.key
         set(value) = prefs.edit().putString("theme", value).apply()
 
     companion object {
@@ -28,12 +28,13 @@ fun normalizeBaseUrl(input: String): String {
 }
 
 enum class AppTheme(val key: String, val label: String, val blurb: String) {
+    MINIMAL("minimal", "Minimal", "Clean session list with subtle motion — no cartoons"),
     METRO("metro", "Train network", "Singapore MRT — trains run tasks, idle at the depot"),
     SPACESHIP("spaceship", "Among Us spaceship", "Crewmates do tasks on the Skeld, idle in the cafeteria"),
     CUBICLES("cubicles", "Office cubicles", "Claude mascots at their desks with accessories"),
     ;
 
     companion object {
-        fun fromKey(k: String?): AppTheme = entries.firstOrNull { it.key == k } ?: METRO
+        fun fromKey(k: String?): AppTheme = entries.firstOrNull { it.key == k } ?: MINIMAL
     }
 }

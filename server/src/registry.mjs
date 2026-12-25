@@ -22,7 +22,10 @@ export class Registry {
     const h = this.hooks.get(sessionId) ?? { permissionMode: "default" };
     if (stdin.transcript_path) h.transcriptPath = stdin.transcript_path;
     if (stdin.cwd) h.cwd = stdin.cwd;
-    if (stdin.context_window) h.contextWindow = stdin.context_window;
+    if (stdin.context_window) {
+      const cw = stdin.context_window;
+      h.contextWindow = typeof cw === "number" ? cw : (cw.context_window_size ?? null);
+    }
     if (stdin.permission_mode) h.permissionMode = stdin.permission_mode;
     if (stdin.model) h.model = stdin.model;
     this.hooks.set(sessionId, h);

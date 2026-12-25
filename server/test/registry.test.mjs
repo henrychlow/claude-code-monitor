@@ -74,3 +74,10 @@ test("hook registration adds context window, permission mode and activity limit 
   assert.equal(registry.agentStatus("a"), "busy");
   assert.equal(registry.activeCount(), 1);
 });
+
+test("hook context_window object is normalized to a number", async () => {
+  const { registry } = await setup();
+  registry.registerHook("a", { context_window: { context_window_size: 1000000 } });
+  const { sessions } = await registry.snapshot();
+  assert.equal(sessions.find((s) => s.id === "a").context.window, 1000000);
+});

@@ -22,11 +22,11 @@ test("isAuthorized accepts bearer and cookie, rejects wrong/missing", () => {
 });
 
 test("isLocalRequest accepts loopback and own host, rejects other hosts", () => {
-  const host = "100.x.y.z";
+  const host = "100.64.0.5";
   for (const a of ["127.0.0.1", "::1", "::ffff:127.0.0.1", host, `::ffff:${host}`]) {
     assert.equal(isLocalRequest({ socket: { remoteAddress: a } }, host), true, a);
   }
-  assert.equal(isLocalRequest({ socket: { remoteAddress: "100.x.y.z" } }, host), false);
+  assert.equal(isLocalRequest({ socket: { remoteAddress: "100.64.0.6" } }, host), false);
 });
 
 test("startup message never prints the token to a non-TTY log", async () => {

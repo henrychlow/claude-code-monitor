@@ -3,7 +3,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-export const CLAUDE_BIN = process.env.CLAUDE_OFFICE_CLAUDE_BIN || "/Users/dev/.local/bin/claude";
+export const CLAUDE_BIN = process.env.CLAUDE_OFFICE_CLAUDE_BIN || join(homedir(), ".local", "bin", "claude");
 
 const defaultRun = (bin, args, opts) =>
   new Promise((resolve, reject) => {

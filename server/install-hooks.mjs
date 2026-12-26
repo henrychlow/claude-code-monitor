@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HOOKS_DIR = fileURLToPath(new URL("./hooks/", import.meta.url));
-const NODE_BIN = process.env.CLAUDE_OFFICE_NODE_BIN || "/Users/dev/.nvm/versions/node/v26.15.1/bin/node";
+const NODE_BIN = process.env.CLAUDE_OFFICE_NODE_BIN || process.execPath;
 const MARKER = "claude-code-monitor/server/hooks/";
 
 function ourHooks() {

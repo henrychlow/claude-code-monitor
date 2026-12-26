@@ -6,25 +6,25 @@
   <string>com.henry.claude-office</string>
   <key>ProgramArguments</key>
   <array>
-    <string>/Users/dev/.nvm/versions/node/v26.15.1/bin/node</string>
-    <string>/Users/dev/Projects/claude-code-monitor/server/src/server.mjs</string>
+    <string>__NODE_BIN__</string>
+    <string>__SERVER_MJS__</string>
   </array>
   <key>EnvironmentVariables</key>
   <dict>
     <key>CLAUDE_OFFICE_HOST</key>
-    <string>100.x.y.z</string>
+    <string>__HOST__</string>
     <key>CLAUDE_OFFICE_PORT</key>
     <string>8765</string>
     <key>PATH</key>
-    <string>/Users/dev/.nvm/versions/node/v26.15.1/bin:/Users/dev/.local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <string>__PATH__</string>
   </dict>
   <key>RunAtLoad</key>
   <true/>
   <key>KeepAlive</key>
   <true/>
   <key>StandardOutPath</key>
-  <string>/Users/dev/.claude-office/server.log</string>
+  <string>__LOG__</string>
   <key>StandardErrorPath</key>
-  <string>/Users/dev/.claude-office/server.log</string>
+  <string>__LOG__</string>
 </dict>
 </plist>

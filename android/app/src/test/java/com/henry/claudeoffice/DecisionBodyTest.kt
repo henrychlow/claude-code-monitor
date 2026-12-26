@@ -18,7 +18,7 @@ class DecisionBodyTest {
 class BaseUrlTest {
     @Test
     fun normalizesUrl() {
-        assertEquals("http://100.x.y.z:8765", normalizeBaseUrl(" 100.x.y.z:8765/ "))
+        assertEquals("http://100.64.0.5:8765", normalizeBaseUrl(" 100.64.0.5:8765/ "))
         assertEquals("https://x.ts.net", normalizeBaseUrl("https://x.ts.net/"))
     }
 }

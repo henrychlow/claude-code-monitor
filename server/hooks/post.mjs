@@ -1,6 +1,22 @@
+import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+function stateValue(name, fallback) {
+  try {
+    return readFileSync(join(homedir(), ".claude-office", name), "utf8").trim() || fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 export async function postHook(
   pathname,
-  { host = process.env.CLAUDE_OFFICE_HOST || "100.x.y.z", port = process.env.CLAUDE_OFFICE_PORT || "8765", timeoutMs = 290_000 } = {},
+  {
+    host = process.env.CLAUDE_OFFICE_HOST || stateValue("host", "127.0.0.1"),
+    port = process.env.CLAUDE_OFFICE_PORT || stateValue("port", "8765"),
+    timeoutMs = 290_000,
+  } = {},
 ) {
   try {
     const body = await new Promise((resolve) => {

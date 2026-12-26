@@ -15,6 +15,8 @@ class ActivityTextTest {
     fun prettyPathShortensHome() {
         assertEquals("~", prettyPath("/Users/dev"))
         assertEquals("~/Projects/x", prettyPath("/Users/dev/Projects/x"))
+        assertEquals("~", prettyPath("/home/dev"))
+        assertEquals("~/work", prettyPath("/home/dev/work"))
         assertEquals("/opt/x", prettyPath("/opt/x"))
     }
 

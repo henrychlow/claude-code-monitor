@@ -20,7 +20,7 @@ docs/      Design spec and implementation plans
 - The server reads `~/.claude/projects/*/*.jsonl` transcripts and polls `claude agents --json` for live sessions.
 - Phone prompts are queued and run with `claude -p --resume <session-id> --output-format stream-json` (prompt on stdin); queued prompts persist in `~/.claude-office/queues.json`. Each phone turn also opens a live Terminal window on the Mac tailing the turn log (`~/.claude-office/turns/*.log`), so you can watch Claude work from the computer; set `CLAUDE_OFFICE_SHOW_TERMINAL=0` to disable the window.
 - The app holds an SSE stream in a foreground service for notifications.
-- Server binds only to the Mac's Tailscale IP (default `100.x.y.z:8765`); all phone routes need the shared token from `~/.claude-office/token`. Hook routes are accepted only from local addresses.
+- Server binds only to the Mac's Tailscale IP (default `<tailscale-ip>:8765`); all phone routes need the shared token from `~/.claude-office/token`. Hook routes are accepted only from local addresses.
 
 ## Setup
 
@@ -49,17 +49,17 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 
 The debug APK is built to `android/app/build/outputs/apk/debug/app-debug.apk` (application id `com.henry.claudeoffice`).
 
-In the app: **Settings** → Server URL `http://100.x.y.z:8765`, paste the token from `~/.claude-office/token`, **Test connection****, **Enable monitoring** (allow notifications; exempt the app from battery optimization). Keep the Tailscale VPN on.
+In the app: **Settings** → Server URL `http://<tailscale-ip>:8765`, paste the token from `~/.claude-office/token`, **Test connection**, **Enable monitoring** (allow notifications; exempt the app from battery optimization). Keep the Tailscale VPN on.
 
 ## Configuration (server env vars)
 
 | Variable | Default |
 |---|---|
-| `CLAUDE_OFFICE_HOST` | `100.x.y.z` |
+| `CLAUDE_OFFICE_HOST` | `$(tailscale ip -4)` |
 | `CLAUDE_OFFICE_PORT` | `8765` |
 | `CLAUDE_OFFICE_STATE_DIR` | `~/.claude-office` |
 | `CLAUDE_OFFICE_PROJECTS_DIR` | `~/.claude/projects` |
-| `CLAUDE_OFFICE_CLAUDE_BIN` | `/Users/dev/.local/bin/claude` |
+| `CLAUDE_OFFICE_CLAUDE_BIN` | `~/.local/bin/claude` |
 
 ## App icon
 

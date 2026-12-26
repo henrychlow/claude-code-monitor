@@ -1,7 +1,7 @@
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { loadOrCreateToken, startupTokenMessage } from "./auth.mjs";
 import { listAgents } from "./agents.mjs";
 import { ActionStore } from "./actions.mjs";
@@ -10,7 +10,17 @@ import { Registry } from "./registry.mjs";
 import { spawnResume, isPhoneTurn } from "./resume.mjs";
 import { createServer } from "./http.mjs";
 
-const HOST = process.env.CLAUDE_OFFICE_HOST || "100.x.y.z";
+function resolveHost() {
+  if (process.env.CLAUDE_OFFICE_HOST) return process.env.CLAUDE_OFFICE_HOST;
+  for (const bin of ["tailscale", "/Applications/Tailscale.app/Contents/MacOS/Tailscale"]) {
+    try {
+      const ip = execFileSync(bin, ["ip", "-4"], { encoding: "utf8" }).trim().split("\n")[0].trim();
+      if (/^(\d{1,3}\.){3}\d{1,3}$/.test(ip)) return ip;
+    } catch {}
+  }
+  return "127.0.0.1";
+}
+const HOST = resolveHost();
 const PORT = Number(process.env.CLAUDE_OFFICE_PORT || 8765);
 const STATE_DIR = process.env.CLAUDE_OFFICE_STATE_DIR || join(homedir(), ".claude-office");
 const PROJECTS_DIR = process.env.CLAUDE_OFFICE_PROJECTS_DIR || join(homedir(), ".claude", "projects");
@@ -19,6 +29,11 @@ const fresh = !existsSync(join(STATE_DIR, "token"));
 const token = await loadOrCreateToken(STATE_DIR);
 const startupMsg = startupTokenMessage({ fresh, token, stateDir: STATE_DIR, isTTY: !!process.stdout.isTTY });
 if (startupMsg) console.log(startupMsg);
+try {
+  mkdirSync(STATE_DIR, { recursive: true });
+  writeFileSync(join(STATE_DIR, "host"), HOST);
+  writeFileSync(join(STATE_DIR, "port"), String(PORT));
+} catch {}
 
 const actions = new ActionStore({ waitMs: 280_000 });
 const queue = new PromptQueue({ file: join(STATE_DIR, "queues.json") });

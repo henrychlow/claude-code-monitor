@@ -3,12 +3,10 @@ package com.henry.claudeoffice.ui
 import com.henry.claudeoffice.Activity
 
 // Pure text/history helpers shared by the home, session and archive screens.
-const val MAC_HOME = "/Users/dev"
-
-fun prettyPath(p: String): String = when {
-    p == MAC_HOME -> "~"
-    p.startsWith("$MAC_HOME/") -> "~" + p.removePrefix(MAC_HOME)
-    else -> p
+// Shorten a macOS/Linux home directory prefix (/Users/<name> or /home/<name>) to ~.
+fun prettyPath(p: String): String {
+    val home = Regex("^/(?:Users|home)/[^/]+").find(p)?.value ?: return p
+    return if (p == home) "~" else "~" + p.removePrefix(home)
 }
 
 fun activitySummary(a: Activity): String {

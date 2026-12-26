@@ -14,7 +14,7 @@ class SettingsStore(context: Context) {
         set(value) = prefs.edit().putString("token", value).apply()
 
     companion object {
-        const val DEFAULT_URL = "http://100.x.y.z:8765"
+        const val DEFAULT_URL = "http://100.64.0.1:8765" // Tailscale CGNAT example — set your Mac's `tailscale ip -4` in Settings
     }
 }
 

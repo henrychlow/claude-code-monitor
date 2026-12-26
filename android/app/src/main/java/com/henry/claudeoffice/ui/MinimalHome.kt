@@ -1,20 +1,18 @@
 package com.henry.claudeoffice.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,13 +34,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -54,7 +49,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -75,7 +69,6 @@ fun MinimalHomeScreen(
     onArchive: () -> Unit,
     onSettings: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val sessions = snapshot?.sessions.orEmpty()
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
@@ -86,22 +79,28 @@ fun MinimalHomeScreen(
     }
 
     Scaffold(
-        containerColor = cs.background,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 windowInsets = WindowInsets(0, 0, 0, 0),
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = cs.background, titleContentColor = cs.onSurface),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, titleContentColor = GlassText),
                 title = {
                     Column {
-                        Text("Sessions", fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
+                        Text("Sessions", fontWeight = FontWeight.SemiBold, fontSize = 22.sp, color = GlassText)
                         ConnectionLine(connection)
                     }
                 },
                 actions = {
-                    TextButton(onClick = onArchive) { Text("Archive", color = cs.onSurfaceVariant, fontSize = 13.sp) }
-                    IconButton(onClick = onSettings) {
-                        Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = cs.onSurfaceVariant)
+                    GlassTextButton("Archive", onArchive, color = GlassText.copy(alpha = 0.85f), fontSize = 13.sp)
+                    Spacer(Modifier.width(4.dp))
+                    GlassSurface(
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(11.dp),
+                        onClick = onSettings,
+                        modifier = Modifier.padding(end = 10.dp).size(40.dp),
+                    ) {
+                        Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = GlassText, modifier = Modifier.size(18.dp))
                     }
                 },
             )
@@ -112,9 +111,9 @@ fun MinimalHomeScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     BreathingDot()
                     Spacer(Modifier.height(16.dp))
-                    Text("No active sessions", color = cs.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                    Text("No active sessions", color = GlassText, fontSize = 16.sp, fontWeight = FontWeight.Medium)
                     Spacer(Modifier.height(4.dp))
-                    Text("Sessions appear here when Claude Code is running", color = cs.onSurfaceVariant, fontSize = 12.sp)
+                    Text("Sessions appear here when Claude Code is running", color = GlassMuted, fontSize = 12.sp)
                 }
             }
         } else {
@@ -133,7 +132,6 @@ fun MinimalHomeScreen(
 
 @Composable
 private fun ConnectionLine(connection: String) {
-    val cs = MaterialTheme.colorScheme
     val label = when {
         connection == "live" -> "Live"
         connection == "connecting" -> "Connecting…"
@@ -142,9 +140,9 @@ private fun ConnectionLine(connection: String) {
     }
     Crossfade(targetState = label, label = "connection") { text ->
         Row(verticalAlignment = Alignment.CenterVertically) {
-            PulsingDot(if (connection == "live") cs.primary else cs.error, pulse = connection == "live" || connection == "connecting")
+            PulsingDot(if (connection == "live") GlassTeal else GlassDanger, pulse = connection == "live" || connection == "connecting")
             Spacer(Modifier.width(6.dp))
-            Text(text, color = cs.onSurfaceVariant, fontSize = 11.sp)
+            Text(text, color = GlassMuted, fontSize = 11.sp)
         }
     }
 }
@@ -163,15 +161,13 @@ private fun PulsingDot(color: Color, pulse: Boolean, size: Int = 7) {
 
 @Composable
 private fun BreathingDot() {
-    val cs = MaterialTheme.colorScheme
     val trans = rememberInfiniteTransition(label = "empty")
     val a by trans.animateFloat(0.25f, 1f, infiniteRepeatable(tween(1600), RepeatMode.Reverse), label = "a")
-    Box(Modifier.size(10.dp).background(cs.primary.copy(alpha = a), CircleShape))
+    Box(Modifier.size(10.dp).background(GlassAccent.copy(alpha = a), CircleShape))
 }
 
 @Composable
 private fun MinimalSessionCard(s: Session, index: Int, now: Long, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { visible = true }
     AnimatedVisibility(
@@ -179,19 +175,18 @@ private fun MinimalSessionCard(s: Session, index: Int, now: Long, modifier: Modi
         enter = fadeIn(tween(280, delayMillis = index * 40)) +
             slideInVertically(spring(stiffness = 300f, dampingRatio = 0.85f)) { it / 8 },
     ) {
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = cs.surface,
-            border = BorderStroke(1.dp, cs.outline),
-            modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick)
-                .animateContentSize(),
+        GlassSurface(
+            shape = RoundedCornerShape(22.dp),
+            contentPadding = PaddingValues(16.dp),
+            onClick = onClick,
+            modifier = modifier.fillMaxWidth().animateContentSize(),
         ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val statusColor = when (s.status) {
-                        "working" -> cs.primary
-                        "waiting" -> cs.error
-                        else -> cs.onSurfaceVariant
+                        "working" -> GlassAccent
+                        "waiting" -> GlassDanger
+                        else -> GlassMuted
                     }
                     PulsingDot(statusColor, pulse = s.status != "idle", size = 8)
                     Spacer(Modifier.width(12.dp))
@@ -200,14 +195,14 @@ private fun MinimalSessionCard(s: Session, index: Int, now: Long, modifier: Modi
                             s.title.ifBlank { s.project.ifBlank { "session" } },
                             fontSize = 16.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = cs.onSurface,
+                            color = GlassText,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             prettyPath(s.cwd),
                             fontSize = 11.sp,
-                            color = cs.onSurfaceVariant,
+                            color = GlassMuted,
                             fontFamily = FontFamily.Monospace,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -215,24 +210,28 @@ private fun MinimalSessionCard(s: Session, index: Int, now: Long, modifier: Modi
                     }
                     val anchor = parseIso(s.turnStartedAt) ?: parseIso(s.lastActivity)
                     if (anchor != null) {
-                        Text(formatElapsed(now - anchor), fontSize = 11.sp, color = cs.onSurfaceVariant)
+                        Text(formatElapsed(now - anchor), fontSize = 11.sp, color = GlassMuted)
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
                         when (s.status) { "working" -> "Working"; "waiting" -> "Needs you"; else -> "Idle" },
                         fontSize = 12.sp,
-                        color = when (s.status) { "working" -> cs.primary; "waiting" -> cs.error; else -> cs.onSurfaceVariant },
+                        color = when (s.status) { "working" -> GlassAccent; "waiting" -> GlassDanger; else -> GlassMuted },
                     )
-                    Text("${compact(s.usage.input)} in · ${compact(s.usage.output)} out", fontSize = 11.sp, color = cs.onSurfaceVariant)
+                    Text("${compact(s.usage.input)} in · ${compact(s.usage.output)} out", fontSize = 11.sp, color = GlassMuted)
                     Spacer(Modifier.weight(1f))
                     val pending = visiblePending(s.pending).size
                     AnimatedVisibility(visible = pending > 0) {
-                        Surface(shape = RoundedCornerShape(6.dp), color = cs.error.copy(alpha = 0.12f), border = BorderStroke(1.dp, cs.error.copy(alpha = 0.4f))) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = GlassDanger.copy(alpha = 0.14f),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, GlassDanger.copy(alpha = 0.45f)),
+                        ) {
                             Text(
                                 "$pending needs you",
                                 fontSize = 10.sp,
-                                color = cs.error,
+                                color = GlassDanger,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                             )
                         }
@@ -240,18 +239,9 @@ private fun MinimalSessionCard(s: Session, index: Int, now: Long, modifier: Modi
                 }
                 val w = s.context.window
                 if (w != null && w > 0) {
-                    val frac by androidx.compose.animation.core.animateFloatAsState(
-                        targetValue = (s.context.tokens.toFloat() / w).coerceIn(0f, 1f),
-                        animationSpec = tween(600),
-                        label = "context",
-                    )
-                    LinearProgressIndicator(
-                        progress = { frac },
-                        modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
-                        color = cs.primary,
-                        trackColor = cs.outline,
-                    )
-                    Text("context ${compact(s.context.tokens)} / ${compact(w)} · ${(frac * 100).toInt()}%", fontSize = 10.sp, color = cs.onSurfaceVariant)
+                    val frac = (s.context.tokens.toFloat() / w).coerceIn(0f, 1f)
+                    LiquidProgress(frac, Modifier.fillMaxWidth())
+                    Text("context ${compact(s.context.tokens)} / ${compact(w)} · ${(frac * 100).toInt()}%", fontSize = 10.sp, color = GlassMuted)
                 }
             }
         }

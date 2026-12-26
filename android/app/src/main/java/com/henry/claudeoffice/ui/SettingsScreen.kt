@@ -1,28 +1,23 @@
 package com.henry.claudeoffice.ui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -31,15 +26,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.henry.claudeoffice.Api
-import com.henry.claudeoffice.AppTheme
 import com.henry.claudeoffice.SettingsStore
 import com.henry.claudeoffice.normalizeBaseUrl
 import kotlinx.coroutines.launch
@@ -49,71 +43,39 @@ import kotlinx.coroutines.launch
 fun SettingsScreen(
     store: SettingsStore,
     monitoring: Boolean,
-    theme: AppTheme,
-    onTheme: (AppTheme) -> Unit,
     onStart: () -> Unit,
     onStop: () -> Unit,
     onBack: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     var url by remember { mutableStateOf(store.serverUrl) }
     var token by remember { mutableStateOf(store.token) }
     var showToken by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
-    val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedTextColor = cs.onSurface,
-        unfocusedTextColor = cs.onSurface,
-        focusedBorderColor = cs.primary,
-        unfocusedBorderColor = cs.outline,
-        focusedLabelColor = cs.onSurfaceVariant,
-        unfocusedLabelColor = cs.onSurfaceVariant,
-        cursorColor = cs.primary,
-        focusedContainerColor = cs.surface,
-        unfocusedContainerColor = cs.surface,
-    )
+    val fieldColors = glassFieldColors()
 
     Scaffold(
-        containerColor = cs.background,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 windowInsets = WindowInsets(0, 0, 0, 0),
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = cs.background, titleContentColor = cs.onSurface),
-                title = { Text("Settings", fontWeight = FontWeight.SemiBold) },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back", color = cs.onSurfaceVariant) } },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, titleContentColor = GlassText),
+                title = { Text("Settings", fontWeight = FontWeight.SemiBold, color = GlassText) },
+                navigationIcon = { GlassTextButton("Back", onBack, modifier = Modifier.padding(start = 6.dp), color = GlassText.copy(alpha = 0.85f), fontSize = 13.sp) },
             )
         },
     ) { pad ->
         Column(
             Modifier.fillMaxSize().padding(pad).navigationBarsPadding().padding(16.dp).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            SectionLabel("Theme")
-            for (t in AppTheme.entries) {
-                val selected = theme == t
-                Row(
-                    Modifier.fillMaxWidth().clickable { onTheme(t) }.padding(vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(
-                        selected = selected,
-                        onClick = { onTheme(t) },
-                        colors = RadioButtonDefaults.colors(selectedColor = cs.primary, unselectedColor = cs.outline),
-                    )
-                    Column(Modifier.padding(start = 4.dp)) {
-                        Text(t.label, color = cs.onSurface, fontWeight = FontWeight.Medium, fontSize = 14.sp)
-                        Text(t.blurb, color = cs.onSurfaceVariant, fontSize = 11.sp)
-                    }
-                }
-            }
-
             SectionLabel("Server")
             OutlinedTextField(
                 value = url,
                 onValueChange = { url = it },
                 label = { Text("Server URL") },
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth(),
                 colors = fieldColors,
             )
@@ -122,22 +84,24 @@ fun SettingsScreen(
                 onValueChange = { token = it },
                 label = { Text("Token (from ~/.claude-office/token)") },
                 visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
-                trailingIcon = { TextButton(onClick = { showToken = !showToken }) { Text(if (showToken) "Hide" else "Show", color = cs.primary) } },
-                shape = RoundedCornerShape(12.dp),
+                trailingIcon = { GlassTextButton(if (showToken) "Hide" else "Show", { showToken = !showToken }, color = GlassAccent) },
+                shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth(),
                 colors = fieldColors,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(
+                GlassButton(
+                    text = "Save",
                     onClick = {
                         store.serverUrl = normalizeBaseUrl(url)
                         store.token = token.trim()
                         url = store.serverUrl
                         status = "Saved"
                     },
-                    shape = RoundedCornerShape(12.dp),
-                ) { Text("Save") }
-                OutlinedButton(
+                )
+                GlassButton(
+                    text = "Test connection",
+                    style = GlassButtonStyle.Secondary,
                     onClick = {
                         val normalized = normalizeBaseUrl(url)
                         scope.launch {
@@ -146,31 +110,30 @@ fun SettingsScreen(
                                 .fold({ "Connection OK" }, { "Failed: ${it.message}" })
                         }
                     },
-                    shape = RoundedCornerShape(12.dp),
-                ) { Text("Test connection", color = cs.primary) }
+                )
             }
             if (status.isNotEmpty()) {
-                Text(status, color = if (status.startsWith("Failed")) cs.error else cs.onSurfaceVariant, fontSize = 12.sp)
+                Text(status, color = if (status.startsWith("Failed")) MaterialTheme.colorScheme.error else GlassMuted, fontSize = 12.sp)
             }
+            SectionLabel("Monitoring")
             if (monitoring) {
-                OutlinedButton(onClick = onStop, shape = RoundedCornerShape(12.dp)) {
-                    Text("Disable monitoring", color = cs.error)
-                }
+                GlassButton(text = "Disable monitoring", style = GlassButtonStyle.Danger, onClick = onStop)
             } else {
-                Button(
+                GlassButton(
+                    text = "Enable monitoring",
                     onClick = {
                         store.serverUrl = normalizeBaseUrl(url)
                         store.token = token.trim()
                         onStart()
                     },
-                    shape = RoundedCornerShape(12.dp),
-                ) { Text("Enable monitoring") }
+                )
             }
             Text(
                 "Monitoring keeps a foreground connection so the phone notifies you when a session needs an answer.",
-                color = cs.onSurfaceVariant,
+                color = GlassMuted,
                 fontSize = 12.sp,
             )
+            Spacer(Modifier.width(1.dp))
         }
     }
 }
@@ -179,9 +142,9 @@ fun SettingsScreen(
 private fun SectionLabel(text: String) {
     Text(
         text,
-        color = MaterialTheme.colorScheme.onSurface,
+        color = GlassMuted,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 14.sp,
+        fontSize = 12.sp,
         modifier = Modifier.padding(top = 6.dp),
     )
 }

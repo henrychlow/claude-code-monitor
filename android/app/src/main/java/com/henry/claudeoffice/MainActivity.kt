@@ -30,16 +30,11 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.henry.claudeoffice.ui.ArchiveScreen
-import com.henry.claudeoffice.ui.CubicleOfficeScreen
-import com.henry.claudeoffice.ui.MapViewState
+import com.henry.claudeoffice.ui.AuroraBackground
 import com.henry.claudeoffice.ui.MinimalHomeScreen
 import com.henry.claudeoffice.ui.MinimalSessionScreen
-import com.henry.claudeoffice.ui.AppThemeWrapper
-import com.henry.claudeoffice.ui.MetroOfficeScreen
-import com.henry.claudeoffice.ui.OfficeScreen
-import com.henry.claudeoffice.ui.SessionScreen
+import com.henry.claudeoffice.ui.MinimalTheme
 import com.henry.claudeoffice.ui.SettingsScreen
-import com.henry.claudeoffice.ui.SpaceDark
 
 class MainActivity : ComponentActivity() {
     private val deepSession = mutableStateOf<String?>(null)
@@ -55,9 +50,7 @@ class MainActivity : ComponentActivity() {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
         val store = SettingsStore(this)
-        setContent {
-            ClaudeOfficeApp(store, deepSession)
-        }
+        setContent { ClaudeOfficeApp(store, deepSession) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -74,9 +67,6 @@ fun ClaudeOfficeApp(store: SettingsStore, deepSession: MutableState<String?>) {
     val snapshot by repo.snapshot.collectAsState()
     val connection by repo.connection.collectAsState()
     var screen by rememberSaveable { mutableStateOf("office") }
-    val mapState = remember { MapViewState() }
-    val metroState = remember { MapViewState() }
-    var themeKey by rememberSaveable { mutableStateOf(store.themeKey) }
     var monitoring by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val tokenKey = store.token
@@ -95,74 +85,45 @@ fun ClaudeOfficeApp(store: SettingsStore, deepSession: MutableState<String?>) {
         }
     }
 
-    AppThemeWrapper(AppTheme.fromKey(themeKey)) {
-        val cs = MaterialTheme.colorScheme
-        // theme-coloured status-bar strip so the phone's menu bar never overlaps the app UI
-        Column(Modifier.fillMaxSize().background(cs.background).statusBarsPadding()) {
-        Box(Modifier.fillMaxWidth().weight(1f)) {
-        when {
-            screen == "office" -> when (AppTheme.fromKey(themeKey)) {
-                AppTheme.MINIMAL -> MinimalHomeScreen(
-                    snapshot = snapshot,
-                    connection = connection,
-                    onOpen = { screen = "session:$it" },
-                    onArchive = { screen = "archive" },
-                    onSettings = { screen = "settings" },
-                )
-            AppTheme.CUBICLES -> CubicleOfficeScreen(
-                snapshot = snapshot,
-                connection = connection,
-                onOpen = { screen = "session:$it" },
-                onArchive = { screen = "archive" },
-                onSettings = { screen = "settings" },
-            )
-            AppTheme.SPACESHIP -> OfficeScreen(
-                snapshot = snapshot,
-                connection = connection,
-                mapState = mapState,
-                onOpen = { screen = "session:$it" },
-                onArchive = { screen = "archive" },
-                onSettings = { screen = "settings" },
-            )
-            AppTheme.METRO -> MetroOfficeScreen(
-                snapshot = snapshot,
-                connection = connection,
-                mapState = metroState,
-                onOpen = { screen = "session:$it" },
-                onArchive = { screen = "archive" },
-                onSettings = { screen = "settings" },
-            )
-        }
-        screen == "archive" -> ArchiveScreen(repo = repo, onOpen = { screen = "session:$it" }, onBack = { screen = "office" })
-        screen == "settings" -> SettingsScreen(
-            store = store,
-            monitoring = monitoring,
-            theme = AppTheme.fromKey(themeKey),
-            onTheme = { themeKey = it.key; store.themeKey = it.key },
-            onStart = {
-                monitoring = true
-                ContextCompat.startForegroundService(context, Intent(context, MonitorService::class.java))
-            },
-            onStop = {
-                monitoring = false
-                context.stopService(Intent(context, MonitorService::class.java))
-            },
-            onBack = { screen = "office" },
-        )
-        screen.startsWith("session:") -> {
-            val id = screen.removePrefix("session:")
-            val live = snapshot?.sessions?.firstOrNull { it.id == id }
-            if (AppTheme.fromKey(themeKey) == AppTheme.MINIMAL) {
-                MinimalSessionScreen(sessionId = id, live = live, repo = repo, onBack = { screen = "office" })
-            } else {
-                SessionScreen(sessionId = id, live = live, repo = repo, onBack = { screen = "office" })
+    MinimalTheme {
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            AuroraBackground(Modifier.matchParentSize())
+            // status-bar strip so the phone's menu bar never overlaps the app UI
+            Column(Modifier.fillMaxSize().statusBarsPadding()) {
+                Box(Modifier.fillMaxWidth().weight(1f)) {
+                    when {
+                        screen == "office" -> MinimalHomeScreen(
+                            snapshot = snapshot,
+                            connection = connection,
+                            onOpen = { screen = "session:$it" },
+                            onArchive = { screen = "archive" },
+                            onSettings = { screen = "settings" },
+                        )
+                        screen == "archive" -> ArchiveScreen(repo = repo, onOpen = { screen = "session:$it" }, onBack = { screen = "office" })
+                        screen == "settings" -> SettingsScreen(
+                            store = store,
+                            monitoring = monitoring,
+                            onStart = {
+                                monitoring = true
+                                ContextCompat.startForegroundService(context, Intent(context, MonitorService::class.java))
+                            },
+                            onStop = {
+                                monitoring = false
+                                context.stopService(Intent(context, MonitorService::class.java))
+                            },
+                            onBack = { screen = "office" },
+                        )
+                        screen.startsWith("session:") -> {
+                            val id = screen.removePrefix("session:")
+                            val live = snapshot?.sessions?.firstOrNull { it.id == id }
+                            MinimalSessionScreen(sessionId = id, live = live, repo = repo, onBack = { screen = "office" })
+                        }
+                        else -> {
+                            screen = "office"
+                        }
+                    }
+                }
             }
-        }
-        else -> {
-            screen = "office"
-        }
-        }
-        }
         }
     }
 }

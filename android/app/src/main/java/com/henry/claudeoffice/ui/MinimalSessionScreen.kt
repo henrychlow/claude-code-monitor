@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -14,10 +13,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,32 +26,25 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -93,7 +83,6 @@ import kotlinx.serialization.json.JsonElement
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun MinimalSessionScreen(sessionId: String, live: Session?, repo: Repository, onBack: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
     var detail by remember { mutableStateOf<Session?>(null) }
     var loadError by remember { mutableStateOf<String?>(null) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -137,15 +126,15 @@ fun MinimalSessionScreen(sessionId: String, live: Session?, repo: Repository, on
     val s = detail ?: live?.takeIf { it.id == sessionId }
 
     Scaffold(
-        containerColor = cs.background,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 windowInsets = WindowInsets(0, 0, 0, 0),
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = cs.background, titleContentColor = cs.onSurface),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, titleContentColor = GlassText),
                 navigationIcon = {
-                    TextButton(onClick = onBack) { Text("Back", fontSize = 13.sp, color = cs.onSurfaceVariant) }
+                    GlassTextButton("Back", onBack, color = GlassText.copy(alpha = 0.85f), fontSize = 13.sp)
                 },
                 title = {
                     Column {
@@ -153,7 +142,7 @@ fun MinimalSessionScreen(sessionId: String, live: Session?, repo: Repository, on
                             s?.title?.ifBlank { sessionId.take(8) } ?: sessionId.take(8),
                             fontSize = 18.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = cs.onSurface,
+                            color = GlassText,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -161,7 +150,7 @@ fun MinimalSessionScreen(sessionId: String, live: Session?, repo: Repository, on
                             prettyPath(s?.cwd.orEmpty()),
                             fontSize = 11.sp,
                             fontFamily = FontFamily.Monospace,
-                            color = cs.onSurfaceVariant,
+                            color = GlassMuted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -170,7 +159,7 @@ fun MinimalSessionScreen(sessionId: String, live: Session?, repo: Repository, on
                 actions = {
                     val waiting = s?.status == "waiting"
                     val label = when (s?.status) { "working" -> "Working"; "waiting" -> "Needs you"; else -> "Idle" }
-                    val tint = when (s?.status) { "working" -> cs.primary; "waiting" -> cs.error; else -> cs.onSurfaceVariant }
+                    val tint = when (s?.status) { "working" -> GlassAccent; "waiting" -> GlassDanger; else -> GlassMuted }
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 16.dp)) {
                         MinimalStatusDot(tint, pulse = waiting)
                         Spacer(Modifier.width(8.dp))
@@ -197,7 +186,7 @@ fun MinimalSessionScreen(sessionId: String, live: Session?, repo: Repository, on
         if (s == null) {
             Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.Center) {
                 Crossfade(targetState = loadError?.let { "Failed to load: $it" } ?: "Loading…", label = "loading") { msg ->
-                    Text(msg, fontSize = 13.sp, color = cs.onSurfaceVariant)
+                    Text(msg, fontSize = 13.sp, color = GlassMuted)
                 }
             }
             return@Scaffold
@@ -223,10 +212,10 @@ fun MinimalSessionScreen(sessionId: String, live: Session?, repo: Repository, on
                 )
             }
             item(key = "activity-header") {
-                Text("Activity", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = cs.onSurface)
+                Text("Activity", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = GlassText)
             }
             if (acts.isEmpty()) {
-                item(key = "activity-empty") { Text("No activity yet", fontSize = 13.sp, color = cs.onSurfaceVariant) }
+                item(key = "activity-empty") { Text("No activity yet", fontSize = 13.sp, color = GlassMuted) }
             } else {
                 val groups = promptGroups(acts)
                 for (g in groups) {
@@ -248,10 +237,8 @@ fun MinimalSessionScreen(sessionId: String, live: Session?, repo: Repository, on
                     } else if (g.items.isNotEmpty()) {
                         item(key = "earlier") {
                             Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("Earlier", fontSize = 12.sp, color = cs.onSurfaceVariant, modifier = Modifier.weight(1f))
-                                TextButton(onClick = toggleAll) {
-                                    Text(if (allExpanded) "Collapse all" else "Expand all", fontSize = 12.sp, color = cs.onSurfaceVariant)
-                                }
+                                Text("Earlier", fontSize = 12.sp, color = GlassMuted, modifier = Modifier.weight(1f))
+                                GlassTextButton(if (allExpanded) "Collapse all" else "Expand all", toggleAll)
                             }
                         }
                     }
@@ -284,31 +271,29 @@ private fun MinimalStatusDot(color: Color, pulse: Boolean, size: Int = 7) {
 }
 
 @Composable
-private fun MinimalCard(content: @Composable ColumnScope.() -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = cs.surface,
-        border = BorderStroke(1.dp, cs.outline),
+private fun MinimalCard(strong: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    GlassSurface(
+        shape = RoundedCornerShape(22.dp),
+        strong = strong,
+        contentPadding = PaddingValues(16.dp),
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
     }
 }
 
 @Composable
 private fun MinimalInfoRow(s: Session, now: Long) {
-    val cs = MaterialTheme.colorScheme
     val turn = parseIso(s.turnStartedAt)
     val started = parseIso(s.startedAt)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-        Text("turn ${if (turn != null) formatElapsed(now - turn) else "—"}", fontSize = 12.sp, color = cs.onSurfaceVariant)
-        Text("session ${if (started != null) formatElapsed(now - started) else "—"}", fontSize = 12.sp, color = cs.onSurfaceVariant)
+        Text("turn ${if (turn != null) formatElapsed(now - turn) else "—"}", fontSize = 12.sp, color = GlassMuted)
+        Text("session ${if (started != null) formatElapsed(now - started) else "—"}", fontSize = 12.sp, color = GlassMuted)
     }
 }
 
 @Composable
 private fun MinimalStats(s: Session) {
-    val cs = MaterialTheme.colorScheme
     MinimalCard {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             MinimalStat("Input", compact(s.usage.input))
@@ -318,42 +303,31 @@ private fun MinimalStats(s: Session) {
         }
         val w = s.context.window
         if (w != null && w > 0) {
-            val frac by animateFloatAsState(
-                targetValue = (s.context.tokens.toFloat() / w).coerceIn(0f, 1f),
-                animationSpec = tween(600),
-                label = "context",
-            )
-            LinearProgressIndicator(
-                progress = { frac },
-                modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
-                color = cs.primary,
-                trackColor = cs.outline,
-            )
-            Text("context: ${compact(s.context.tokens)} / ${compact(w)} (${(frac * 100).toInt()}%)", fontSize = 11.sp, color = cs.onSurfaceVariant)
+            val frac = (s.context.tokens.toFloat() / w).coerceIn(0f, 1f)
+            LiquidProgress(frac, Modifier.fillMaxWidth())
+            Text("context: ${compact(s.context.tokens)} / ${compact(w)} (${(frac * 100).toInt()}%)", fontSize = 11.sp, color = GlassMuted)
         } else {
-            Text("context: ${compact(s.context.tokens)} tokens", fontSize = 11.sp, color = cs.onSurfaceVariant)
+            Text("context: ${compact(s.context.tokens)} tokens", fontSize = 11.sp, color = GlassMuted)
         }
     }
 }
 
 @Composable
 private fun MinimalStat(label: String, value: String) {
-    val cs = MaterialTheme.colorScheme
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = cs.onSurface)
-        Text(label, fontSize = 11.sp, color = cs.onSurfaceVariant)
+        Text(value, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = GlassText)
+        Text(label, fontSize = 11.sp, color = GlassMuted)
     }
 }
 
 @Composable
 private fun MinimalExpiry(expiresAt: String, now: Long) {
-    val cs = MaterialTheme.colorScheme
     val end = parseIso(expiresAt)
     val sec = if (end != null) (end - now) / 1000 else null
     Text(
         if (sec != null && sec > 0) "expires in ${sec}s" else "expired",
         fontSize = 11.sp,
-        color = if (sec != null && sec > 0) cs.onSurfaceVariant else cs.error,
+        color = if (sec != null && sec > 0) GlassMuted else GlassDanger,
     )
 }
 
@@ -373,20 +347,19 @@ private fun MinimalPendingCard(p: Pending, now: Long, onDecision: (String?, Map<
 
 @Composable
 private fun MinimalPermissionCard(p: Pending, now: Long, onDecision: (String?, Map<String, String>?) -> Unit) {
-    val cs = MaterialTheme.colorScheme
     val pretty = remember(p.toolInput) {
         p.toolInput?.let { el ->
             runCatching { Json { prettyPrint = true }.encodeToString(JsonElement.serializer(), el) }.getOrDefault(el.toString())
         }.orEmpty()
     }
-    MinimalCard {
-        Text("Permission requested · ${p.toolName ?: "tool"}", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = cs.onSurface)
+    MinimalCard(strong = true) {
+        Text("Permission requested · ${p.toolName ?: "tool"}", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = GlassDanger)
         if (pretty.isNotEmpty()) {
-            Text(pretty.take(3000), fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = cs.onSurface)
+            Text(pretty.take(3000), fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = GlassText)
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(onClick = { onDecision("allow", null) }) { Text("Approve", fontSize = 13.sp) }
-            OutlinedButton(onClick = { onDecision("deny", null) }) { Text("Deny", fontSize = 13.sp) }
+            GlassButton("Approve", { onDecision("allow", null) }, style = GlassButtonStyle.Primary)
+            GlassButton("Deny", { onDecision("deny", null) }, style = GlassButtonStyle.Danger)
             MinimalExpiry(p.expiresAt, now)
         }
     }
@@ -394,14 +367,13 @@ private fun MinimalPermissionCard(p: Pending, now: Long, onDecision: (String?, M
 
 @Composable
 private fun MinimalQuestionCard(p: Pending, now: Long, onDecision: (String?, Map<String, String>?) -> Unit) {
-    val cs = MaterialTheme.colorScheme
     var picks by remember(p.id) { mutableStateOf<Map<String, Set<String>>>(emptyMap()) }
     var other by remember(p.id) { mutableStateOf<Map<String, String>>(emptyMap()) }
-    MinimalCard {
-        Text("Question", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = cs.onSurface)
+    MinimalCard(strong = true) {
+        Text("Question", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = GlassAccent2)
         for (q in p.questions) {
-            if (q.header.isNotBlank()) Text(q.header, fontSize = 11.sp, color = cs.onSurfaceVariant)
-            Text(q.question, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = cs.onSurface)
+            if (q.header.isNotBlank()) Text(q.header, fontSize = 11.sp, color = GlassMuted)
+            Text(q.question, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = GlassText)
             for (opt in q.options) MinimalOptionRow(opt, q.multiSelect, opt.label in picks[q.question].orEmpty()) {
                 picks = picks + (q.question to
                     if (q.multiSelect) {
@@ -414,22 +386,17 @@ private fun MinimalQuestionCard(p: Pending, now: Long, onDecision: (String?, Map
                 onValueChange = { other = other + (q.question to it) },
                 label = { Text("Other", fontSize = 12.sp) },
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = cs.onSurface,
-                    unfocusedTextColor = cs.onSurface,
-                    focusedBorderColor = cs.primary,
-                    unfocusedBorderColor = cs.outline,
-                    focusedLabelColor = cs.primary,
-                    unfocusedLabelColor = cs.onSurfaceVariant,
-                ),
+                shape = RoundedCornerShape(16.dp),
+                colors = glassFieldColors(),
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(
+            GlassButton(
+                "Submit",
+                { onDecision(null, buildAnswers(p.questions, picks, other)) },
                 enabled = canSubmit(p.questions, picks, other),
-                onClick = { onDecision(null, buildAnswers(p.questions, picks, other)) },
-            ) { Text("Submit", fontSize = 13.sp) }
+                style = GlassButtonStyle.Primary,
+            )
             MinimalExpiry(p.expiresAt, now)
         }
     }
@@ -437,7 +404,6 @@ private fun MinimalQuestionCard(p: Pending, now: Long, onDecision: (String?, Map
 
 @Composable
 private fun MinimalOptionRow(opt: Option, multi: Boolean, selected: Boolean, onToggle: (Boolean) -> Unit) {
-    val cs = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onToggle(selected) },
         verticalAlignment = Alignment.CenterVertically,
@@ -445,39 +411,39 @@ private fun MinimalOptionRow(opt: Option, multi: Boolean, selected: Boolean, onT
         if (multi) Checkbox(checked = selected, onCheckedChange = null)
         else RadioButton(selected = selected, onClick = null)
         Column(Modifier.padding(start = 4.dp)) {
-            Text(opt.label, fontSize = 13.sp, color = cs.onSurface)
-            if (opt.description.isNotBlank()) Text(opt.description, fontSize = 11.sp, color = cs.onSurfaceVariant)
+            Text(opt.label, fontSize = 13.sp, color = GlassText)
+            if (opt.description.isNotBlank()) Text(opt.description, fontSize = 11.sp, color = GlassMuted)
         }
     }
 }
 
 @Composable
 private fun MinimalUserBubble(text: String, hasGroup: Boolean, allExpanded: Boolean, onToggleGroup: () -> Unit, modifier: Modifier = Modifier) {
-    val cs = MaterialTheme.colorScheme
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
-        Text("You", fontSize = 11.sp, color = cs.onSurfaceVariant, modifier = Modifier.padding(end = 4.dp, bottom = 4.dp))
-        Surface(shape = RoundedCornerShape(12.dp), color = cs.surfaceVariant, border = BorderStroke(1.dp, cs.outline)) {
-            Text(text, fontSize = 13.sp, color = cs.onSurface, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+        Text("You", fontSize = 11.sp, color = GlassMuted, modifier = Modifier.padding(end = 4.dp, bottom = 4.dp))
+        GlassSurface(
+            shape = RoundedCornerShape(18.dp),
+            strong = true,
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier.wrapContentWidth(),
+        ) {
+            Text(text, fontSize = 13.sp, color = GlassText)
         }
         if (hasGroup) {
-            TextButton(onClick = onToggleGroup, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                Text(if (allExpanded) "Collapse all" else "Expand all", fontSize = 12.sp, color = cs.onSurfaceVariant)
-            }
+            GlassTextButton(if (allExpanded) "Collapse all" else "Expand all", onToggleGroup)
         }
     }
 }
 
 @Composable
 private fun MinimalActivityRow(a: Activity, expanded: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
-    val cs = MaterialTheme.colorScheme
     val isMono = a.kind == "tool" || a.kind == "result"
-    val labelColor = if (a.kind == "result" && a.error) cs.error else cs.onSurfaceVariant
-    Column(
-        modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .border(1.dp, if (a.kind == "result" && a.error) cs.error else cs.outline, RoundedCornerShape(12.dp))
-            .clickable(onClick = onToggle)
-            .padding(12.dp),
+    val labelColor = if (a.kind == "result" && a.error) GlassDanger else GlassMuted
+    GlassSurface(
+        shape = RoundedCornerShape(16.dp),
+        contentPadding = PaddingValues(12.dp),
+        onClick = onToggle,
+        modifier = modifier.fillMaxWidth(),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(activityLabel(a), fontSize = 11.sp, color = labelColor, maxLines = 1)
@@ -486,14 +452,14 @@ private fun MinimalActivityRow(a: Activity, expanded: Boolean, onToggle: () -> U
                 Text(
                     activitySummary(a),
                     fontSize = 12.sp,
-                    color = cs.onSurfaceVariant,
+                    color = GlassMuted,
                     modifier = Modifier.weight(1f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             } else Spacer(Modifier.weight(1f))
             Spacer(Modifier.width(8.dp))
-            Text(if (expanded) "▾" else "▸", fontSize = 12.sp, color = cs.onSurfaceVariant)
+            Text(if (expanded) "▾" else "▸", fontSize = 12.sp, color = GlassMuted)
         }
         AnimatedVisibility(
             visible = expanded,
@@ -505,7 +471,7 @@ private fun MinimalActivityRow(a: Activity, expanded: Boolean, onToggle: () -> U
                 fontSize = 12.sp,
                 fontFamily = if (isMono) FontFamily.Monospace else FontFamily.Default,
                 fontStyle = if (a.kind == "thought") FontStyle.Italic else FontStyle.Normal,
-                color = cs.onSurface,
+                color = GlassText,
                 modifier = Modifier.padding(top = 12.dp),
             )
         }
@@ -521,18 +487,16 @@ private fun MinimalPromptBar(
     onRemoveQueued: (String) -> Unit,
     feedback: Pair<String, Boolean>?,
 ) {
-    val cs = MaterialTheme.colorScheme
-    Surface(
-        color = cs.surface,
-        shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp),
-        border = BorderStroke(1.dp, cs.outline),
+    GlassSurface(
+        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
             Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (queue.isNotEmpty()) {
-                Text("Queued", fontSize = 11.sp, color = cs.onSurfaceVariant)
+                Text("Queued", fontSize = 11.sp, color = GlassMuted)
                 for (q in queue) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -542,9 +506,9 @@ private fun MinimalPromptBar(
                             fontSize = 11.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            color = cs.onSurface,
+                            color = GlassText,
                         )
-                        TextButton(onClick = { onRemoveQueued(q.id) }) { Text("✕", fontSize = 12.sp, color = cs.onSurfaceVariant) }
+                        GlassTextButton("✕", { onRemoveQueued(q.id) })
                     }
                 }
             }
@@ -553,29 +517,20 @@ private fun MinimalPromptBar(
                     value = draft,
                     onValueChange = onDraft,
                     modifier = Modifier.weight(1f),
-                    placeholder = { Text("Prompt Claude…", fontSize = 13.sp, color = cs.onSurfaceVariant) },
+                    placeholder = { Text("Prompt Claude…", fontSize = 13.sp, color = GlassMuted) },
                     maxLines = 4,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = cs.onSurface,
-                        unfocusedTextColor = cs.onSurface,
-                        focusedBorderColor = cs.primary,
-                        unfocusedBorderColor = cs.outline,
-                        focusedContainerColor = cs.surfaceVariant,
-                        unfocusedContainerColor = cs.surfaceVariant,
-                    ),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = glassFieldColors(),
                 )
-                Button(onClick = onSend, enabled = draft.isNotBlank(), shape = RoundedCornerShape(12.dp)) {
-                    Text("Send", fontSize = 13.sp)
-                }
+                GlassButton("Send", onSend, enabled = draft.isNotBlank(), style = GlassButtonStyle.Primary)
             }
             Text(
                 feedback?.first ?: "Sent turns run detached — your terminal won't mirror them.",
                 fontSize = 11.sp,
                 color = when {
-                    feedback == null -> cs.onSurfaceVariant
-                    feedback.second -> cs.error
-                    else -> cs.primary
+                    feedback == null -> GlassMuted
+                    feedback.second -> GlassDanger
+                    else -> GlassAccent
                 },
             )
         }

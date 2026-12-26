@@ -234,3 +234,12 @@ Everything else (server contract, hooks, SSE, queue, resume, notifications, test
 - Theme consistency: `SettingsScreen` and `ArchiveScreen` rewritten to use `MaterialTheme.colorScheme` tokens instead of hardcoded Among Us `CrewCyan`/`PanelDark`/etc. — fixes green/cyan accents on Settings buttons ("Back", "Show", "Test connection", radios, "Disable monitoring") and makes Settings/Archive match the active theme (Minimal neutral dark by default). Archive dots use `onSurfaceVariant` instead of per-session crew colors.
 - `MainActivity`: status-bar strip background now comes from the selected theme (`MaterialTheme.colorScheme.background`) inside `AppThemeWrapper` rather than hardcoded `SpaceDark`; the wrapper now owns the root `Column` with `statusBarsPadding`.
 - Tests still green (Android 34 unit tests incl. new StepIndicesTest, server 46); APK rebuilt.
+
+## 12. Post-report update: single Liquid Glass theme
+
+- All alternate themes removed: deleted `AmongUs.kt`, `SkeldMap.kt`, `OfficeScreen.kt`, `Metro.kt`, `MetroMap.kt`, `MetroOfficeScreen.kt`, `CubicleOffice.kt`, `SessionScreen.kt`, `Theme.kt`, plus their tests (`AmongUsTest`, `MetroTest`, `CubicleTest`). Shared text/history helpers moved to `ui/ActivityText.kt` with `ActivityTextTest.kt`.
+- `SettingsStore.kt`: `AppTheme` enum and `themeKey` removed. `SettingsScreen` theme picker removed. `MainActivity` now always routes to `MinimalHomeScreen` / `MinimalSessionScreen` wrapped in `MinimalTheme` with an `AuroraBackground` behind the whole app (root scaffold background transparent, status-bar strip follows the theme).
+- `ui/Glass.kt` added (Liquid Glass design system): `AuroraBackground` (slow drifting blue/violet/teal radial blobs), `GlassSurface` (translucent white vertical gradient, gradient rim border, top specular highlight, spring press-scale when clickable), `GlassButton` (Primary gradient / Secondary glass / Danger styles, spring press + glow), `GlassTextButton`, `glassFieldColors()` (transparent glass text fields), `LiquidProgress` (animated gradient bar with moving sheen), plus palette tokens `GlassBg/GlassAccent/GlassAccent2/GlassTeal/GlassDanger/GlassText/GlassMuted`.
+- `MinimalHome`, `SettingsScreen`, `ArchiveScreen` and `MinimalSessionScreen` restyled onto glass components and transparent backgrounds so the aurora shows through.
+
+README updated accordingly (single Liquid Glass UI).

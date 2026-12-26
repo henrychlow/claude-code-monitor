@@ -18,7 +18,7 @@ docs/      Design spec and implementation plans
 
 - Global hooks in `~/.claude/settings.json` intercept `PermissionRequest` and `PreToolUse(AskUserQuestion)` and block until the phone answers (280 s, then terminal fallback for interactive sessions / explicit deny for phone-sent turns).
 - The server reads `~/.claude/projects/*/*.jsonl` transcripts and polls `claude agents --json` for live sessions.
-- Phone prompts are queued and run with `claude -p --resume <session-id>` (prompt on stdin); queued prompts persist in `~/.claude-office/queues.json`.
+- Phone prompts are queued and run with `claude -p --resume <session-id> --output-format stream-json` (prompt on stdin); queued prompts persist in `~/.claude-office/queues.json`. Each phone turn also opens a live Terminal window on the Mac tailing the turn log (`~/.claude-office/turns/*.log`), so you can watch Claude work from the computer; set `CLAUDE_OFFICE_SHOW_TERMINAL=0` to disable the window.
 - The app holds an SSE stream in a foreground service for notifications.
 - Server binds only to the Mac's Tailscale IP (default `100.x.y.z:8765`); all phone routes need the shared token from `~/.claude-office/token`. Hook routes are accepted only from local addresses.
 

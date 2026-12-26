@@ -7,6 +7,18 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -91,35 +103,69 @@ fun ClaudeOfficeApp(store: SettingsStore, deepSession: MutableState<String?>) {
             // status-bar strip so the phone's menu bar never overlaps the app UI
             Column(Modifier.fillMaxSize().statusBarsPadding()) {
                 Box(Modifier.fillMaxWidth().weight(1f)) {
-                    when {
-                        screen == "office" -> MinimalHomeScreen(
-                            snapshot = snapshot,
-                            connection = connection,
-                            onOpen = { screen = "session:$it" },
-                            onArchive = { screen = "archive" },
-                            onSettings = { screen = "settings" },
-                        )
-                        screen == "archive" -> ArchiveScreen(repo = repo, onOpen = { screen = "session:$it" }, onBack = { screen = "office" })
-                        screen == "settings" -> SettingsScreen(
-                            store = store,
-                            monitoring = monitoring,
-                            onStart = {
-                                monitoring = true
-                                ContextCompat.startForegroundService(context, Intent(context, MonitorService::class.java))
-                            },
-                            onStop = {
-                                monitoring = false
-                                context.stopService(Intent(context, MonitorService::class.java))
-                            },
-                            onBack = { screen = "office" },
-                        )
-                        screen.startsWith("session:") -> {
-                            val id = screen.removePrefix("session:")
-                            val live = snapshot?.sessions?.firstOrNull { it.id == id }
-                            MinimalSessionScreen(sessionId = id, live = live, repo = repo, onBack = { screen = "office" })
-                        }
-                        else -> {
-                            screen = "office"
+                    AnimatedContent(
+                        targetState = screen,
+                        transitionSpec = {
+                            val enter: EnterTransition = when {
+                                targetState.startsWith("session:") ->
+                                    fadeIn(tween(260)) +
+                                        slideInHorizontally(tween(400, easing = FastOutSlowInEasing)) { it / 3 } +
+                                        scaleIn(initialScale = 0.96f, animationSpec = tween(340, easing = FastOutSlowInEasing))
+                                targetState == "settings" ->
+                                    fadeIn(tween(260)) +
+                                        slideInVertically(tween(400, easing = FastOutSlowInEasing)) { it / 4 } +
+                                        scaleIn(initialScale = 0.96f, animationSpec = tween(340, easing = FastOutSlowInEasing))
+                                targetState == "archive" ->
+                                    fadeIn(tween(240)) + slideInHorizontally(tween(360, easing = FastOutSlowInEasing)) { it / 5 }
+                                else ->
+                                    fadeIn(tween(240)) + slideInVertically(tween(360, easing = FastOutSlowInEasing)) { -it / 12 }
+                            }
+                            val exit: ExitTransition = when {
+                                initialState.startsWith("session:") || initialState == "settings" || initialState == "archive" ->
+                                    fadeOut(tween(180)) + scaleOut(targetScale = 0.97f, animationSpec = tween(260))
+                                else ->
+                                    fadeOut(tween(180)) + scaleOut(targetScale = 0.98f, animationSpec = tween(240))
+                            }
+                            enter togetherWith exit
+                        },
+                        label = "screenTransition",
+                        modifier = Modifier.fillMaxSize(),
+                    ) { target ->
+                        fun open(id: String) { screen = "session:$id" }
+                        when {
+                            target == "office" -> MinimalHomeScreen(
+                                snapshot = snapshot,
+                                connection = connection,
+                                onOpen = { open(it) },
+                                onArchive = { screen = "archive" },
+                                onSettings = { screen = "settings" },
+                            )
+                            target == "archive" -> ArchiveScreen(repo = repo, onOpen = { open(it) }, onBack = { screen = "office" })
+                            target == "settings" -> SettingsScreen(
+                                store = store,
+                                monitoring = monitoring,
+                                onStart = {
+                                    monitoring = true
+                                    ContextCompat.startForegroundService(context, Intent(context, MonitorService::class.java))
+                                },
+                                onStop = {
+                                    monitoring = false
+                                    context.stopService(Intent(context, MonitorService::class.java))
+                                },
+                                onBack = { screen = "office" },
+                            )
+                            target.startsWith("session:") -> {
+                                val id = target.removePrefix("session:")
+                                val live = snapshot?.sessions?.firstOrNull { it.id == id }
+                                MinimalSessionScreen(sessionId = id, live = live, repo = repo, onBack = { screen = "office" })
+                            }
+                            else -> MinimalHomeScreen(
+                                snapshot = snapshot,
+                                connection = connection,
+                                onOpen = { open(it) },
+                                onArchive = { screen = "archive" },
+                                onSettings = { screen = "settings" },
+                            )
                         }
                     }
                 }

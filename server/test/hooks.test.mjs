@@ -90,7 +90,7 @@ test("installer is idempotent, preserves unrelated hooks, uninstall restores", a
   assert.equal(installed.hooks.PermissionRequest[0].hooks[0].timeout, 300);
   assert.equal(installed.hooks.PreToolUse.length, 1);
   assert.equal(installed.hooks.PreToolUse[0].matcher, "AskUserQuestion");
-  assert.ok(installed.hooks.PreToolUse[0].hooks[0].command.includes("claude-office/server/hooks/question.mjs"));
+  assert.ok(installed.hooks.PreToolUse[0].hooks[0].command.includes("claude-code-monitor/server/hooks/question.mjs"));
   assert.equal(installed.hooks.Stop.length, 2); // unrelated + ours
   assert.ok(existsSync(file + ".bak-claude-office"));
   await run("uninstall");

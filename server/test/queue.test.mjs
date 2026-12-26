@@ -35,6 +35,8 @@ test("spawnResume passes prompt via stdin untouched and tracks phone turn", asyn
       mode: "default",
       text,
       claudeBin: bin,
+      stateDir: dir,
+      showTerminal: false,
       onStart: (id) => events.push(`start:${id}:${isPhoneTurn(id)}`),
       onExit: (id) => {
         events.push(`exit:${id}:${isPhoneTurn(id)}`);

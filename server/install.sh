@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 MODE="${1:-install}"
-SRC="/Users/dev/Projects/claude-office/server/launchd/com.henry.claude-office.plist"
+SRC="/Users/dev/Projects/claude-code-monitor/server/launchd/com.henry.claude-office.plist"
 DST="$HOME/Library/LaunchAgents/com.henry.claude-office.plist"
 UID_NUM="$(id -u)"
 mkdir -p "$HOME/.claude-office" "$HOME/Library/LaunchAgents"

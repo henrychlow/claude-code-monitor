@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Project dir `/Users/dev/Projects/claude-office/android/`, package `com.henry.claudeoffice`.
+- Project dir `/Users/dev/Projects/claude-code-monitor/android/`, package `com.henry.claudeoffice`.
 - Build env: `ANDROID_HOME=/opt/homebrew/share/android-commandlinetools`, `JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home`. `local.properties` has `sdk.dir=/opt/homebrew/share/android-commandlinetools` (git-ignored).
 - Default server URL `http://100.x.y.z:8765`; token pasted by user in Settings; sent as `Authorization: Bearer <token>` on every REST and SSE request. Token stored in app-private SharedPreferences, never logged.
 - Cleartext HTTP allowed only for host `100.x.y.z` (`network_security_config.xml`).

@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Node 26 built-ins only; no npm dependencies. Server entry: `/Users/dev/Projects/claude-office/server/src/server.mjs`.
+- Node 26 built-ins only; no npm dependencies. Server entry: `/Users/dev/Projects/claude-code-monitor/server/src/server.mjs`.
 - Absolute paths: node `/Users/dev/.nvm/versions/node/v26.15.1/bin/node`; claude CLI `/Users/dev/.local/bin/claude` (env override `CLAUDE_OFFICE_CLAUDE_BIN`); state dir `~/.claude-office` (env `CLAUDE_OFFICE_STATE_DIR`); bind host `100.x.y.z` (env `CLAUDE_OFFICE_HOST`, tests use `127.0.0.1`); port `8765` (env `CLAUDE_OFFICE_PORT`, tests use `0`).
 - Token: 32 random bytes hex in `<stateDir>/token`, file mode `0600`. Phone routes require `Authorization: Bearer <token>` or `Cookie: token=<token>`; missing/wrong → 401. Hook routes need no token but accept only socket addresses `127.0.0.1`, `::1`, `::ffff:127.0.0.1`, the bind host, or `::ffff:<bind host>`; otherwise 403.
 - Hook wait 280 s; hook timeout in settings 300 s for `PermissionRequest` and `PreToolUse(AskUserQuestion)`, 5 s for `Stop`.
@@ -27,7 +27,7 @@
   - `PendingQuestion { id, sessionId, kind:"question", questions: [{question, header, options:[{label,description}], multiSelect}], createdAt, expiresAt }`
 - Routes: `GET /health`, `GET /api/state`, `GET /api/stream` (SSE `event: state` + full snapshot, comment heartbeat every 15 s), `GET /api/sessions/:id`, `GET /api/archive`, `POST /api/sessions/:id/decision` `{actionId, decision?: "allow"|"deny", answers?: Record<string,string>}`, `POST /api/sessions/:id/prompt` `{text}` → `{queued:boolean, id?:string}`, `DELETE /api/sessions/:id/queue/:qid` → 204, `POST /hook/permission-request`, `POST /hook/question`, `POST /hook/event`.
 - Decision body: for `permission` require `decision` in `allow|deny`; for `question` require `answers` object whose keys are exactly the question texts. Invalid → 400; unknown/expired actionId → 404. Answer values: single choice = option label, multi-select = selected labels joined by `", "`, free text = raw string.
-- Git: `git init` in `/Users/dev/Projects/claude-office`, commit after every task.
+- Git: `git init` in `/Users/dev/Projects/claude-code-monitor`, commit after every task.
 
 ## Review Focus
 
@@ -42,10 +42,10 @@
 ### Task 1: Repo + transcript adapter
 
 **Files:**
-- Create: `/Users/dev/Projects/claude-office/server/package.json` (`{"type":"module","scripts":{"start":"node src/server.mjs","test":"node --test test/"}}`)
-- Create: `/Users/dev/Projects/claude-office/server/src/transcript.mjs`
-- Create: `/Users/dev/Projects/claude-office/server/test/transcript.test.mjs`
-- Create: `/Users/dev/Projects/claude-office/server/test/fixtures/session.jsonl`
+- Create: `/Users/dev/Projects/claude-code-monitor/server/package.json` (`{"type":"module","scripts":{"start":"node src/server.mjs","test":"node --test test/"}}`)
+- Create: `/Users/dev/Projects/claude-code-monitor/server/src/transcript.mjs`
+- Create: `/Users/dev/Projects/claude-code-monitor/server/test/transcript.test.mjs`
+- Create: `/Users/dev/Projects/claude-code-monitor/server/test/fixtures/session.jsonl`
 - Test: `server/test/transcript.test.mjs`
 
 **Interfaces:**
@@ -56,7 +56,7 @@ Steps:
 - [ ] **Step 1: Init repo and commit docs**
 
 ```bash
-cd /Users/dev/Projects/claude-office && git init && git add docs && git commit -m "docs: design and plans"
+cd /Users/dev/Projects/claude-code-monitor && git init && git add docs && git commit -m "docs: design and plans"
 ```
 
 - [ ] **Step 2: Write fixture and failing test**
@@ -78,7 +78,7 @@ assert.equal(s.activity[2].error, true);
 
 - [ ] **Step 3: Run test to verify it fails**
 
-Run: `cd /Users/dev/Projects/claude-office/server && node --test test/transcript.test.mjs`
+Run: `cd /Users/dev/Projects/claude-code-monitor/server && node --test test/transcript.test.mjs`
 Expected: FAIL (cannot find module).
 
 - [ ] **Step 4: Implement `server/src/transcript.mjs`**
@@ -236,7 +236,7 @@ Run: `node --test test/auth.test.mjs` → FAIL.
 - Test: `server/test/hooks.test.mjs`
 
 **Interfaces:**
-- Install merges into `settings.hooks`: `PermissionRequest: [{hooks:[{type:"command", command:"<node> /Users/dev/Projects/claude-office/server/hooks/permission-request.mjs", timeout:300}]}]`, `PreToolUse: [{matcher:"AskUserQuestion", hooks:[{...question.mjs, timeout:300}]}]`, `Stop: [{hooks:[{...stop.mjs, timeout:5}]}]`. Idempotent: removes entries whose `command` contains `claude-office/server/hooks/` first, then appends; keeps unrelated hooks untouched; writes backup `settings.json.bak-claude-office` once before first modification; `uninstall` only removes ours; preserves JSON formatting (2-space).
+- Install merges into `settings.hooks`: `PermissionRequest: [{hooks:[{type:"command", command:"<node> /Users/dev/Projects/claude-code-monitor/server/hooks/permission-request.mjs", timeout:300}]}]`, `PreToolUse: [{matcher:"AskUserQuestion", hooks:[{...question.mjs, timeout:300}]}]`, `Stop: [{hooks:[{...stop.mjs, timeout:5}]}]`. Idempotent: removes entries whose `command` contains `claude-office/server/hooks/` first, then appends; keeps unrelated hooks untouched; writes backup `settings.json.bak-claude-office` once before first modification; `uninstall` only removes ours; preserves JSON formatting (2-space).
 
 - [ ] **Step 1: Failing tests:** spawn hook script with env port pointing at a real test server: server returns allow JSON → stdout equals it, exit 0; server closed port → stdout empty, exit 0 within 1 s; server accepts the request then destroys the socket mid-wait → stdout empty, exit 0 within 1 s; installer on temp settings with an existing unrelated `PostToolUse` hook → install preserves it, adds ours, second install does not duplicate; uninstall returns file to original.
 - [ ] **Step 2: Run → FAIL**

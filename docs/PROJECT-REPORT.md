@@ -1,7 +1,7 @@
 # Claude Metro / Claude Office — Project Handoff Report
 
 Date: 2026-12-25
-Repo: `/Users/dev/Projects/claude-office` (local git repo on branch `main`, no remote configured)
+Repo: `/Users/dev/Projects/claude-code-monitor` (local git repo on branch `main`, no remote configured)
 Last commit: `9aa6442 feat: Claude Metro rename + icon, Singapore MRT theme, cubicle theme, theme picker, among-us overscroll fix, README`
 
 This document is a full handoff for another model/person picking up the project: what the user wanted, what was decided, how the code works, what was tried and fixed, and what is still open.
@@ -40,7 +40,7 @@ Requirement evolution:
 
 | Item | Value |
 |---|---|
-| Repo | `/Users/dev/Projects/claude-office` |
+| Repo | `/Users/dev/Projects/claude-code-monitor` |
 | Tailscale IP | `100.x.y.z` |
 | Server port | `8765` (env `CLAUDE_OFFICE_HOST`, `CLAUDE_OFFICE_PORT`) |
 | State dir | `~/.claude-office/` (`token` 0600, `queues.json`, `server.log`) |
@@ -161,24 +161,24 @@ Requirement evolution:
 
 ```bash
 # server tests (46)
-cd /Users/dev/Projects/claude-office/server && node --test test/
+cd /Users/dev/Projects/claude-code-monitor/server && node --test test/
 
 # android tests (33) + build APK
-cd /Users/dev/Projects/claude-office/android && \
+cd /Users/dev/Projects/claude-code-monitor/android && \
   JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home \
   ANDROID_HOME=/opt/homebrew/share/android-commandlinetools \
   ./gradlew testDebugUnitTest assembleDebug --console=plain
 
 # install hooks globally (already installed on this Mac)
-node /Users/dev/Projects/claude-office/server/install-hooks.mjs install   # uninstall to remove
+node /Users/dev/Projects/claude-code-monitor/server/install-hooks.mjs install   # uninstall to remove
 
 # server LaunchAgent (already installed/running)
-bash /Users/dev/Projects/claude-office/server/install.sh install          # uninstall to stop
+bash /Users/dev/Projects/claude-code-monitor/server/install.sh install          # uninstall to stop
 launchctl kickstart -k gui/$(id -u)/com.henry.claude-office                 # restart after server code changes
 
 # install app on phone (Wireless debugging on)
 adb connect <phone-ip>:<port>
-adb install -r /Users/dev/Projects/claude-office/android/app/build/outputs/apk/debug/app-debug.apk
+adb install -r /Users/dev/Projects/claude-code-monitor/android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
 Token: `~/.claude-office/token` (mode 0600). In app: Settings → URL `http://100.x.y.z:8765`, paste token, Test connection, Enable monitoring (allow notifications, exempt from battery optimization), pick Theme. Phone must have Tailscale VPN on.

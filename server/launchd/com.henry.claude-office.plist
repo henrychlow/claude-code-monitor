@@ -7,7 +7,7 @@
   <key>ProgramArguments</key>
   <array>
     <string>/Users/dev/.nvm/versions/node/v26.15.1/bin/node</string>
-    <string>/Users/dev/Projects/claude-office/server/src/server.mjs</string>
+    <string>/Users/dev/Projects/claude-code-monitor/server/src/server.mjs</string>
   </array>
   <key>EnvironmentVariables</key>
   <dict>

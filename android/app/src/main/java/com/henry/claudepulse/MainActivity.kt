@@ -12,7 +12,10 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -30,6 +33,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -45,8 +49,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -102,10 +112,20 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>) {
             repo.reset()
         }
     }
+    val sheetOffset = remember { Animatable(0f) }
+    val pull = remember { Animatable(0f) }
+    var sheetId by remember { mutableStateOf<String?>(null) }
+    var sheetHeightPx by remember { mutableFloatStateOf(0f) }
+
+    fun openSession(id: String) {
+        sheetId = id
+        screen = "session:$id"
+    }
+
     val deep = deepSession.value
     LaunchedEffect(deep) {
         if (deep != null) {
-            screen = "session:$deep"
+            openSession(deep)
             deepSession.value = null
         }
     }
@@ -118,12 +138,29 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>) {
             AuroraBackground(Modifier.matchParentSize())
             // status-bar strip so the phone's menu bar never overlaps the app UI
             Column(Modifier.fillMaxSize().statusBarsPadding()) {
-                Box(Modifier.fillMaxWidth().weight(1f)) {
-                    val sessionId = if (screen.startsWith("session:")) screen.removePrefix("session:") else null
-                    var sheetSessionId by remember { mutableStateOf<String?>(null) }
-                    LaunchedEffect(sessionId) { if (sessionId != null) sheetSessionId = sessionId }
+                Box(
+                    Modifier.fillMaxWidth().weight(1f).onSizeChanged { sheetHeightPx = it.height.toFloat() },
+                ) {
+                    LaunchedEffect(screen) {
+                        if (screen.startsWith("session:") && sheetId != null) {
+                            pull.snapTo(0f)
+                            if (reducedMotion) {
+                                sheetOffset.snapTo(0f)
+                            } else {
+                                sheetOffset.snapTo(sheetHeightPx)
+                                sheetOffset.animateTo(0f, spring(dampingRatio = 0.86f, stiffness = 380f))
+                            }
+                        } else if (!screen.startsWith("session:") && sheetId != null) {
+                            if (reducedMotion) sheetOffset.snapTo(sheetHeightPx)
+                            else sheetOffset.animateTo(sheetHeightPx, tween(300, easing = FastOutSlowInEasing))
+                            pull.snapTo(0f)
+                            sheetOffset.snapTo(0f)
+                            sheetId = null
+                        }
+                    }
+                    val sessionOpen = screen.startsWith("session:")
                     val reveal by animateFloatAsState(
-                        targetValue = if (sessionId != null) 1f else 0f,
+                        targetValue = if (sessionOpen) 1f else 0f,
                         animationSpec = tween(if (reducedMotion) 120 else 360, easing = FastOutSlowInEasing),
                         label = "sessionReveal",
                     )
@@ -134,7 +171,7 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>) {
                     }
 
                     // Base layer: home stays underneath a session sheet so pulling it down reveals it (iOS notification-centre style)
-                    if (screen == "office" || sessionId != null) {
+                    if (screen == "office" || sheetId != null) {
                         Box(
                             Modifier.fillMaxSize().graphicsLayer {
                                 val sc = 1f - 0.06f * reveal
@@ -146,7 +183,7 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>) {
                             MinimalHomeScreen(
                                 snapshot = snapshot,
                                 connection = connection,
-                                onOpen = { screen = "session:$it" },
+                                onOpen = { openSession(it) },
                                 onArchive = { screen = "archive" },
                                 onSettings = { screen = "settings" },
                             )
@@ -175,7 +212,7 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>) {
                         modifier = Modifier.fillMaxSize(),
                     ) { target ->
                         when (target) {
-                            "archive" -> ArchiveScreen(repo = repo, onOpen = { screen = "session:$it" }, onBack = { screen = "office" })
+                            "archive" -> ArchiveScreen(repo = repo, onOpen = { openSession(it) }, onBack = { screen = "office" })
                             "settings" -> SettingsScreen(
                                 store = store,
                                 monitoring = monitoring,
@@ -192,29 +229,43 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>) {
                         }
                     }
 
-                    // Session sheet: slides up from the bottom like the iOS notification sheet, rounded top corners, own aurora backdrop
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = sessionId != null,
-                        enter = if (reducedMotion) {
-                            fadeIn(tween(150))
-                        } else {
-                            slideInVertically(
-                                animationSpec = spring(dampingRatio = 0.86f, stiffness = 380f),
-                                initialOffsetY = { it },
-                            )
-                        },
-                        exit = if (reducedMotion) {
-                            fadeOut(tween(120))
-                        } else {
-                            slideOutVertically(tween(300, easing = FastOutSlowInEasing), targetOffsetY = { it })
-                        },
-                    ) {
-                        val id = sessionId ?: sheetSessionId ?: return@AnimatedVisibility
+                    // Session sheet: liquid glass sliding up from the bottom. The backdrop is a blurred, magnified copy
+                    // of the home screen pinned to screen space (counter-translated), so it refracts while the sheet moves.
+                    val sid = sheetId
+                    if (sid != null) {
                         val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-                        Box(Modifier.fillMaxSize().clip(shape).background(GlassBg)) {
-                            AuroraBackground(Modifier.matchParentSize())
-                            val live = snapshot?.sessions?.firstOrNull { it.id == id }
-                            MinimalSessionScreen(sessionId = id, live = live, repo = repo, onBack = { screen = "office" })
+                        Box(Modifier.fillMaxSize().graphicsLayer { translationY = sheetOffset.value + pull.value }.clip(shape)) {
+                            Box(
+                                Modifier.matchParentSize().graphicsLayer {
+                                    translationY = -(sheetOffset.value + pull.value)
+                                    val sc = if (reducedMotion) 1f else 1.05f
+                                    scaleX = sc
+                                    scaleY = sc
+                                }.blur(22.dp, BlurredEdgeTreatment.Unbounded),
+                            ) {
+                                AuroraBackground(Modifier.matchParentSize())
+                                MinimalHomeScreen(
+                                    snapshot = snapshot,
+                                    connection = connection,
+                                    onOpen = {},
+                                    onArchive = {},
+                                    onSettings = {},
+                                )
+                            }
+                            // frosted glass tint over the refracted backdrop
+                            Box(
+                                Modifier.matchParentSize().background(
+                                    Brush.verticalGradient(listOf(Color(0xC90B101C), Color(0xDD0B101C))),
+                                ),
+                            )
+                            // specular line along the sheet's top edge
+                            Box(
+                                Modifier.align(Alignment.TopCenter).fillMaxWidth().height(1.dp).background(
+                                    Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.5f), Color.Transparent)),
+                                ),
+                            )
+                            val live = snapshot?.sessions?.firstOrNull { it.id == sid }
+                            MinimalSessionScreen(sessionId = sid, live = live, repo = repo, onBack = { screen = "office" }, pull = pull)
                         }
                     }
                 }

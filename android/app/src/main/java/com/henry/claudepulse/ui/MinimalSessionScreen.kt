@@ -97,7 +97,13 @@ import kotlinx.serialization.json.JsonElement
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-fun MinimalSessionScreen(sessionId: String, live: Session?, repo: Repository, onBack: () -> Unit) {
+fun MinimalSessionScreen(
+    sessionId: String,
+    live: Session?,
+    repo: Repository,
+    onBack: () -> Unit,
+    pull: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
+) {
     var detail by remember { mutableStateOf<Session?>(null) }
     var loadError by remember { mutableStateOf<String?>(null) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -141,16 +147,14 @@ fun MinimalSessionScreen(sessionId: String, live: Session?, repo: Repository, on
     }
 
     val s = detail ?: live?.takeIf { it.id == sessionId }
-    // pull-down gesture: the notch drags the whole screen down toward home
-    val pull = remember { Animatable(0f) }
 
     Scaffold(
-        modifier = Modifier.fillMaxSize().graphicsLayer { translationY = pull.value },
+        modifier = Modifier.fillMaxSize(),
         containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            Column(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 PullDownNotch(pull = pull, scope = scope, onBack = onBack)
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 4.dp),
@@ -290,7 +294,7 @@ private fun PullDownNotch(pull: Animatable<Float, androidx.compose.animation.cor
     Box(
         Modifier
             .padding(top = 2.dp)
-            .size(width = 96.dp, height = 48.dp)
+            .size(width = 120.dp, height = 48.dp)
             .clickable(role = Role.Button, onClickLabel = "Back to sessions") { onBack() }
             .pointerInput(Unit) {
                 detectVerticalDragGestures(

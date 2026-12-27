@@ -297,7 +297,6 @@ private fun PullDownNotch(pull: Animatable<Float, androidx.compose.animation.cor
                     onDragEnd = {
                         scope.launch {
                             if (pull.value > threshold) {
-                                pull.snapTo(0f)
                                 onBack()
                             } else {
                                 pull.animateTo(0f, springAnim(dampingRatio = 0.72f, stiffness = 520f))
@@ -312,15 +311,11 @@ private fun PullDownNotch(pull: Animatable<Float, androidx.compose.animation.cor
             },
         contentAlignment = Alignment.TopCenter,
     ) {
-        // glass notch hanging from the top edge
-        GlassSurface(
-            shape = RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp),
-            strong = true,
-            contentPadding = PaddingValues(horizontal = 22.dp, vertical = 12.dp),
-            modifier = Modifier.wrapContentWidth(),
-        ) {
-            Box(Modifier.width(40.dp).height(5.dp).background(GlassMuted.copy(alpha = 0.85f), RoundedCornerShape(3.dp)))
-        }
+        // plain grabber bar, top centre — no glass container
+        Box(
+            Modifier.padding(top = 10.dp).width(40.dp).height(5.dp)
+                .background(GlassText.copy(alpha = 0.42f), RoundedCornerShape(3.dp)),
+        )
     }
 }
 

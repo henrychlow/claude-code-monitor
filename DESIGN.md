@@ -171,7 +171,7 @@ A dark, low-saturation glass palette with one blue accent and two semantic signa
 
 A three-line grid keeps every screen uniform: **line 1** is the 20dp screen gutter (`Gutter`), **line 2** is the 16dp card content line (`CardPad` = gutter + 16dp), **line 3** is the trailing 20dp gutter for right-aligned status and numbers.
 
-- Screen headers are plain rows padded 20dp horizontally with Back/actions on line 1; no heavy app bars. The session screen replaces Back with a centered pull-down glass notch at the top edge: drag it down past 72dp (or tap it) to return home.
+- Screen headers are plain rows padded 20dp horizontally with Back/actions on line 1; no heavy app bars. The session opens as a rounded-top sheet (28dp top corners) with a plain grabber bar at the top centre — no glass container; drag it down past 72dp (or tap it) to return home.
 - Lists use 20dp horizontal content padding and 12dp gaps (`ItemGap`); inner rows use 8dp (`RowGap`).
 - Edge-to-edge: root applies `statusBarsPadding()`; prompt bar applies `navigationBarsPadding()` + `imePadding()`; cards are full width within the gutter.
 - All touch targets are at least 48×48dp (text actions included); buttons default to 48dp height.
@@ -202,7 +202,7 @@ Generously rounded, capsule-leaning forms: buttons and prompt bubbles 18dp, card
 
 **Liquid progress.** 6dp capsule track (white 10%) with Signal Blue → Iris Haze fill animated by spring and a slow 2.8s white sheen sweep; used for session context fill.
 
-**Navigation.** `AnimatedContent` between office, session, settings and archive: opening a session wipes the screen in from bottom to top (`expandVertically` from the bottom edge, 420ms) over the still-visible home screen, with a 72dp pull-down notch at the top edge to drag back home; settings slides/fades up; archive slides from the right; exits fade/scale out faster than entrances (180ms vs 240–420ms). System Back returns to the office from any screen.
+**Navigation.** `AnimatedContent` between office, session, settings and archive: opening a session slides a rounded sheet up from the bottom edge like the iOS notification sheet (spring, damping 0.86 / stiffness 380) while the home screen beneath scales to 0.94 and dims to 45% opacity; dragging the top-centre grabber pulls the sheet back down over the revealed home; settings slides/fades up; archive slides from the right; exits fade/scale out faster than entrances (180ms vs 240–420ms). System Back returns to the office from any screen.
 
 **Motion grammar.** Quick feedback 140ms, standard state change 260ms, authored entrance 400ms; arrivals use cubic-bezier(0.2, 0, 0, 1), exits cubic-bezier(0.4, 0, 1, 1); press feedback uses springs (damping 0.45–0.55, stiffness 620–750). Authored focal moment: a prompt's steps unfurl from the prompt bubble on Expand all. When Android's animation scale is 0 ("Remove animations"), aurora, sheen, pulses, slides and springs collapse to static or short fades while state and colour feedback remain.
 

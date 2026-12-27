@@ -255,49 +255,60 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>) {
                                     animateEntrance = false,
                                 )
                             }
-                            // frosted midnight tint (55–66%) so text stays legible while the home glow shows through
+                            // very light frosted tint (~30–40%): the home list and aurora show clearly through, like iOS control-center glass
                             Box(
                                 Modifier.matchParentSize().background(
-                                    Brush.verticalGradient(listOf(Color(0x8C0B101C), Color(0xA80B101C))),
+                                    Brush.verticalGradient(listOf(Color(0x4D0B101C), Color(0x660B101C))),
                                 ),
                             )
-                            // flowing curved edge: layered soft inner glow clipped to the rounded sheet, no hard seam
+                            // flowing curved edge: soft inner glow + chromatic sweep rim that picks up blue/violet/amber/mint like the reference
                             androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
                                 val w = size.width
                                 val h = size.height
-                                val r = CornerRadius(cornerPx, cornerPx)
-                                fun stroke(inset: Float, width: Float, alpha: Float) {
+                                // glossy top-left sheet sheen
+                                drawRect(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(Color.White.copy(alpha = 0.16f), Color.Transparent),
+                                        center = Offset(w * 0.28f, h * 0.04f),
+                                        radius = h * 0.42f,
+                                    ),
+                                )
+                                fun stroke(inset: Float, width: Float, alpha: Float, color: Color = Color.White) {
                                     drawRoundRect(
-                                        color = Color.White.copy(alpha = alpha),
+                                        color = color.copy(alpha = alpha),
                                         topLeft = Offset(inset, inset),
                                         size = Size(w - inset * 2f, h - inset * 2f),
                                         cornerRadius = CornerRadius(maxOf(0f, cornerPx - inset), maxOf(0f, cornerPx - inset)),
                                         style = androidx.compose.ui.graphics.drawscope.Stroke(width),
                                     )
                                 }
-                                stroke(1.dp.toPx(), 18.dp.toPx(), 0.045f)
-                                stroke(1.dp.toPx(), 11.dp.toPx(), 0.06f)
-                                stroke(1.dp.toPx(), 5.dp.toPx(), 0.10f)
-                                stroke(1.dp.toPx(), 1.4.dp.toPx(), 0.32f)
-                            }
-                            // specular rim + gentle top sheen
-                            Box(
-                                Modifier.matchParentSize().border(
-                                    1.dp,
-                                    Brush.verticalGradient(
+                                stroke(1.dp.toPx(), 18.dp.toPx(), 0.04f)
+                                stroke(1.dp.toPx(), 11.dp.toPx(), 0.055f)
+                                stroke(1.dp.toPx(), 5.dp.toPx(), 0.09f)
+                                // chromatic rim: coloured light bleeding around the curved glass edge
+                                drawRoundRect(
+                                    brush = Brush.sweepGradient(
                                         listOf(
-                                            Color.White.copy(alpha = 0.42f),
-                                            Color.White.copy(alpha = 0.10f),
-                                            Color.White.copy(alpha = 0.06f),
-                                            Color.White.copy(alpha = 0.14f),
+                                            Color(0x807FB3FF), // signal blue
+                                            Color(0x80B69CFF), // iris haze
+                                            Color(0x80FFD98A), // warm amber
+                                            Color(0x806EE7D8), // aurora mint
+                                            Color(0xB3FFFFFF), // bright glass highlight
+                                            Color(0x807FB3FF),
                                         ),
+                                        center = Offset(w / 2f, h / 2f),
                                     ),
-                                    shape,
-                                ),
-                            )
+                                    topLeft = Offset(1.dp.toPx(), 1.dp.toPx()),
+                                    size = Size(w - 2.dp.toPx(), h - 2.dp.toPx()),
+                                    cornerRadius = CornerRadius(maxOf(0f, cornerPx - 1.dp.toPx()), maxOf(0f, cornerPx - 1.dp.toPx())),
+                                    style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()),
+                                )
+                                stroke(1.dp.toPx(), 1.2.dp.toPx(), 0.5f)
+                            }
+                            // gentle top sheen
                             Box(
                                 Modifier.align(Alignment.TopCenter).fillMaxWidth().height(1.dp).background(
-                                    Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.5f), Color.Transparent)),
+                                    Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.65f), Color.Transparent)),
                                 ),
                             )
                             val live = snapshot?.sessions?.firstOrNull { it.id == sid }

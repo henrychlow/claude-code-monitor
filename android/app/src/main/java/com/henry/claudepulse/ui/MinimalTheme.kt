@@ -1,4 +1,4 @@
-package com.henry.claudeoffice.ui
+package com.henry.claudepulse.ui
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme

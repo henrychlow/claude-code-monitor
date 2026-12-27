@@ -10,7 +10,7 @@ Tap a session to open its detail screen: command history with your prompts plus 
 
 ```
 server/    Zero-dependency Node 26 server (hooks, transcript tail, SSE, token auth, prompt queue, resume spawner)
-android/   Kotlin + Jetpack Compose app (minSdk 26, compileSdk 35, package com.henry.claudeoffice)
+android/   Kotlin + Jetpack Compose app (minSdk 26, compileSdk 35, package com.henry.claudepulse)
 docs/      Design spec and implementation plans
 ```
 
@@ -18,9 +18,9 @@ docs/      Design spec and implementation plans
 
 - Global hooks in `~/.claude/settings.json` intercept `PermissionRequest` and `PreToolUse(AskUserQuestion)` and block until the phone answers (280 s, then terminal fallback for interactive sessions / explicit deny for phone-sent turns).
 - The server reads `~/.claude/projects/*/*.jsonl` transcripts and polls `claude agents --json` for live sessions.
-- Phone prompts are queued and run with `claude -p --resume <session-id> --output-format stream-json` (prompt on stdin); queued prompts persist in `~/.claude-office/queues.json`. Each phone turn also opens a live Terminal window on the Mac tailing the turn log (`~/.claude-office/turns/*.log`), so you can watch Claude work from the computer; set `CLAUDE_OFFICE_SHOW_TERMINAL=0` to disable the window.
+- Phone prompts are queued and run with `claude -p --resume <session-id> --output-format stream-json` (prompt on stdin); queued prompts persist in `~/.claude-pulse/queues.json`. Each phone turn also opens a live Terminal window on the Mac tailing the turn log (`~/.claude-pulse/turns/*.log`), so you can watch Claude work from the computer; set `CLAUDE_PULSE_SHOW_TERMINAL=0` to disable the window.
 - The app holds an SSE stream in a foreground service for notifications.
-- Server binds only to the Mac's Tailscale IP (default `<tailscale-ip>:8765`); all phone routes need the shared token from `~/.claude-office/token`. Hook routes are accepted only from local addresses.
+- Server binds only to the Mac's Tailscale IP (default `<tailscale-ip>:8765`); all phone routes need the shared token from `~/.claude-pulse/token`. Hook routes are accepted only from local addresses.
 
 ## Setup
 
@@ -47,28 +47,27 @@ adb connect <phone-ip>:<port>
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-The debug APK is built to `android/app/build/outputs/apk/debug/app-debug.apk` (application id `com.henry.claudeoffice`).
+The debug APK is built to `android/app/build/outputs/apk/debug/app-debug.apk` (application id `com.henry.claudepulse`).
 
-In the app: **Settings** → Server URL `http://<tailscale-ip>:8765`, paste the token from `~/.claude-office/token`, **Test connection**, **Enable monitoring** (allow notifications; exempt the app from battery optimization). Keep the Tailscale VPN on.
+In the app: **Settings** → Server URL `http://<tailscale-ip>:8765`, paste the token from `~/.claude-pulse/token`, **Test connection**, **Enable monitoring** (allow notifications; exempt the app from battery optimization). Keep the Tailscale VPN on.
 
 ## Configuration (server env vars)
 
 | Variable | Default |
 |---|---|
-| `CLAUDE_OFFICE_HOST` | `$(tailscale ip -4)` |
-| `CLAUDE_OFFICE_PORT` | `8765` |
-| `CLAUDE_OFFICE_STATE_DIR` | `~/.claude-office` |
-| `CLAUDE_OFFICE_PROJECTS_DIR` | `~/.claude/projects` |
-| `CLAUDE_OFFICE_CLAUDE_BIN` | `~/.local/bin/claude` |
+| `CLAUDE_PULSE_HOST` | `$(tailscale ip -4)` |
+| `CLAUDE_PULSE_PORT` | `8765` |
+| `CLAUDE_PULSE_STATE_DIR` | `~/.claude-pulse` |
+| `CLAUDE_PULSE_PROJECTS_DIR` | `~/.claude/projects` |
+| `CLAUDE_PULSE_CLAUDE_BIN` | `~/.local/bin/claude` |
 
 ## App icon
 
-The launcher icon is an adaptive vector icon (no PNG assets): a soft-blue pulse ring with a center dot (`#8AB4F8`) on the neutral dark `#0F1115` background. It is defined in `android/app/src/main/res/drawable/ic_launcher_foreground.xml`, `android/app/src/main/res/values/colors.xml` and `android/app/src/main/res/mipmap-anydpi-v26/ic_launcher*.xml`. The app was previously called Claude Metro (train theme) and Claude Office.
-
+The launcher icon is an adaptive vector icon (no PNG assets): a soft-blue pulse ring with a center dot (`#8AB4F8`) on the neutral dark `#0F1115` background. It is defined in `android/app/src/main/res/drawable/ic_launcher_foreground.xml`, `android/app/src/main/res/values/colors.xml` and `android/app/src/main/res/mipmap-anydpi-v26/ic_launcher*.xml`. 
 ## Notes / Decisions
 
 - Native Android app instead of a PWA: plain HTTP to the tailnet IP is already encrypted by Tailscale's WireGuard tunnel, and a foreground service replaces Web Push.
-- Token is generated once into `~/.claude-office/token` (mode `0600`) and never printed to non-TTY logs; it is never committed to the repo.
+- Token is generated once into `~/.claude-pulse/token` (mode `0600`) and never printed to non-TTY logs; it is never committed to the repo.
 - No dollar-cost estimate — only tokens (input/output/cache read/write) and context fill.
 - Only `server/src/transcript.mjs` parses transcript JSONL; that format is internal to Claude Code and may change on upgrades.
 - Hook timeout is 300 s in settings; the server waits 280 s.

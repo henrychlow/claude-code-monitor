@@ -1,4 +1,4 @@
-# Claude Office — Mac Server Implementation Plan
+# Claude Pulse — Mac Server Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -8,12 +8,12 @@
 
 **Tech Stack:** Node 26 built-ins only (`http`, `node:test`, `node:child_process`, `node:fs`), no npm packages.
 
-**Spec:** `docs/superpowers/specs/2026-12-25-claude-office-design.md`
+**Spec:** `docs/superpowers/specs/2026-12-25-claude-pulse-design.md`
 
 ## Global Constraints
 
-- Node 26 built-ins only; no npm dependencies. Server entry: `/Users/dev/Projects/claude-code-monitor/server/src/server.mjs`.
-- Absolute paths: node `/Users/dev/.nvm/versions/node/v26.15.1/bin/node`; claude CLI `/Users/dev/.local/bin/claude` (env override `CLAUDE_OFFICE_CLAUDE_BIN`); state dir `~/.claude-office` (env `CLAUDE_OFFICE_STATE_DIR`); bind host `100.x.y.z` (env `CLAUDE_OFFICE_HOST`, tests use `127.0.0.1`); port `8765` (env `CLAUDE_OFFICE_PORT`, tests use `0`).
+- Node 26 built-ins only; no npm dependencies. Server entry: `/Users/dev/Projects/claude-pulse/server/src/server.mjs`.
+- Absolute paths: node `/Users/dev/.nvm/versions/node/v26.15.1/bin/node`; claude CLI `/Users/dev/.local/bin/claude` (env override `CLAUDE_PULSE_CLAUDE_BIN`); state dir `~/.claude-pulse` (env `CLAUDE_PULSE_STATE_DIR`); bind host `100.x.y.z` (env `CLAUDE_PULSE_HOST`, tests use `127.0.0.1`); port `8765` (env `CLAUDE_PULSE_PORT`, tests use `0`).
 - Token: 32 random bytes hex in `<stateDir>/token`, file mode `0600`. Phone routes require `Authorization: Bearer <token>` or `Cookie: token=<token>`; missing/wrong → 401. Hook routes need no token but accept only socket addresses `127.0.0.1`, `::1`, `::ffff:127.0.0.1`, the bind host, or `::ffff:<bind host>`; otherwise 403.
 - Hook wait 280 s; hook timeout in settings 300 s for `PermissionRequest` and `PreToolUse(AskUserQuestion)`, 5 s for `Stop`.
 - Phone-sent turn = `claude -p --resume <sessionId> --permission-mode <mode>` with prompt text on **stdin** (never argv, so text starting with `-` is safe); `cwd` = session cwd; one run at a time per session.
@@ -27,7 +27,7 @@
   - `PendingQuestion { id, sessionId, kind:"question", questions: [{question, header, options:[{label,description}], multiSelect}], createdAt, expiresAt }`
 - Routes: `GET /health`, `GET /api/state`, `GET /api/stream` (SSE `event: state` + full snapshot, comment heartbeat every 15 s), `GET /api/sessions/:id`, `GET /api/archive`, `POST /api/sessions/:id/decision` `{actionId, decision?: "allow"|"deny", answers?: Record<string,string>}`, `POST /api/sessions/:id/prompt` `{text}` → `{queued:boolean, id?:string}`, `DELETE /api/sessions/:id/queue/:qid` → 204, `POST /hook/permission-request`, `POST /hook/question`, `POST /hook/event`.
 - Decision body: for `permission` require `decision` in `allow|deny`; for `question` require `answers` object whose keys are exactly the question texts. Invalid → 400; unknown/expired actionId → 404. Answer values: single choice = option label, multi-select = selected labels joined by `", "`, free text = raw string.
-- Git: `git init` in `/Users/dev/Projects/claude-code-monitor`, commit after every task.
+- Git: `git init` in `/Users/dev/Projects/claude-pulse`, commit after every task.
 
 ## Review Focus
 
@@ -42,10 +42,10 @@
 ### Task 1: Repo + transcript adapter
 
 **Files:**
-- Create: `/Users/dev/Projects/claude-code-monitor/server/package.json` (`{"type":"module","scripts":{"start":"node src/server.mjs","test":"node --test test/"}}`)
-- Create: `/Users/dev/Projects/claude-code-monitor/server/src/transcript.mjs`
-- Create: `/Users/dev/Projects/claude-code-monitor/server/test/transcript.test.mjs`
-- Create: `/Users/dev/Projects/claude-code-monitor/server/test/fixtures/session.jsonl`
+- Create: `/Users/dev/Projects/claude-pulse/server/package.json` (`{"type":"module","scripts":{"start":"node src/server.mjs","test":"node --test test/"}}`)
+- Create: `/Users/dev/Projects/claude-pulse/server/src/transcript.mjs`
+- Create: `/Users/dev/Projects/claude-pulse/server/test/transcript.test.mjs`
+- Create: `/Users/dev/Projects/claude-pulse/server/test/fixtures/session.jsonl`
 - Test: `server/test/transcript.test.mjs`
 
 **Interfaces:**
@@ -56,7 +56,7 @@ Steps:
 - [ ] **Step 1: Init repo and commit docs**
 
 ```bash
-cd /Users/dev/Projects/claude-code-monitor && git init && git add docs && git commit -m "docs: design and plans"
+cd /Users/dev/Projects/claude-pulse && git init && git add docs && git commit -m "docs: design and plans"
 ```
 
 - [ ] **Step 2: Write fixture and failing test**
@@ -78,7 +78,7 @@ assert.equal(s.activity[2].error, true);
 
 - [ ] **Step 3: Run test to verify it fails**
 
-Run: `cd /Users/dev/Projects/claude-code-monitor/server && node --test test/transcript.test.mjs`
+Run: `cd /Users/dev/Projects/claude-pulse/server && node --test test/transcript.test.mjs`
 Expected: FAIL (cannot find module).
 
 - [ ] **Step 4: Implement `server/src/transcript.mjs`**
@@ -230,13 +230,13 @@ Run: `node --test test/auth.test.mjs` → FAIL.
 ### Task 8: Hook scripts + settings installer
 
 **Files:**
-- Create: `server/hooks/post.mjs` (`export async function postHook(pathname, { host = process.env.CLAUDE_OFFICE_HOST || "100.x.y.z", port = process.env.CLAUDE_OFFICE_PORT || "8765", timeoutMs = 290_000 } = {})` — reads all stdin, POSTs, prints body text if status 200 and body non-empty; any error → print nothing; always resolves)
+- Create: `server/hooks/post.mjs` (`export async function postHook(pathname, { host = process.env.CLAUDE_PULSE_HOST || "100.x.y.z", port = process.env.CLAUDE_PULSE_PORT || "8765", timeoutMs = 290_000 } = {})` — reads all stdin, POSTs, prints body text if status 200 and body non-empty; any error → print nothing; always resolves)
 - Create: `server/hooks/permission-request.mjs`, `server/hooks/question.mjs`, `server/hooks/stop.mjs` (each: `postHook("/hook/...", {timeoutMs})` then `process.exit(0)`)
 - Create: `server/install-hooks.mjs` (CLI; `node install-hooks.mjs install|uninstall [--settings <path>]`; default `~/.claude/settings.json`)
 - Test: `server/test/hooks.test.mjs`
 
 **Interfaces:**
-- Install merges into `settings.hooks`: `PermissionRequest: [{hooks:[{type:"command", command:"<node> /Users/dev/Projects/claude-code-monitor/server/hooks/permission-request.mjs", timeout:300}]}]`, `PreToolUse: [{matcher:"AskUserQuestion", hooks:[{...question.mjs, timeout:300}]}]`, `Stop: [{hooks:[{...stop.mjs, timeout:5}]}]`. Idempotent: removes entries whose `command` contains `claude-office/server/hooks/` first, then appends; keeps unrelated hooks untouched; writes backup `settings.json.bak-claude-office` once before first modification; `uninstall` only removes ours; preserves JSON formatting (2-space).
+- Install merges into `settings.hooks`: `PermissionRequest: [{hooks:[{type:"command", command:"<node> /Users/dev/Projects/claude-pulse/server/hooks/permission-request.mjs", timeout:300}]}]`, `PreToolUse: [{matcher:"AskUserQuestion", hooks:[{...question.mjs, timeout:300}]}]`, `Stop: [{hooks:[{...stop.mjs, timeout:5}]}]`. Idempotent: removes entries whose `command` contains `claude-pulse/server/hooks/` first, then appends; keeps unrelated hooks untouched; writes backup `settings.json.bak-claude-pulse` once before first modification; `uninstall` only removes ours; preserves JSON formatting (2-space).
 
 - [ ] **Step 1: Failing tests:** spawn hook script with env port pointing at a real test server: server returns allow JSON → stdout equals it, exit 0; server closed port → stdout empty, exit 0 within 1 s; server accepts the request then destroys the socket mid-wait → stdout empty, exit 0 within 1 s; installer on temp settings with an existing unrelated `PostToolUse` hook → install preserves it, adds ours, second install does not duplicate; uninstall returns file to original.
 - [ ] **Step 2: Run → FAIL**
@@ -248,11 +248,11 @@ Run: `node --test test/auth.test.mjs` → FAIL.
 ### Task 9: Mac ops (launchd + install script)
 
 **Files:**
-- Create: `server/launchd/com.henry.claude-office.plist`
-- Create: `server/install.sh` (`bash install.sh install|uninstall`, uses absolute node path, creates `~/.claude-office`, `cp` plist to `~/Library/LaunchAgents/`, `launchctl bootout gui/$(id -u) <plist> 2>/dev/null; launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.henry.claude-office.plist`; logs `~/.claude-office/server.log`; env `CLAUDE_OFFICE_HOST=100.x.y.z`, `CLAUDE_OFFICE_PORT=8765`)
+- Create: `server/launchd/com.henry.claude-pulse.plist`
+- Create: `server/install.sh` (`bash install.sh install|uninstall`, uses absolute node path, creates `~/.claude-pulse`, `cp` plist to `~/Library/LaunchAgents/`, `launchctl bootout gui/$(id -u) <plist> 2>/dev/null; launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.henry.claude-pulse.plist`; logs `~/.claude-pulse/server.log`; env `CLAUDE_PULSE_HOST=100.x.y.z`, `CLAUDE_PULSE_PORT=8765`)
 
-- [ ] **Step 1: Write plist** (`Label com.henry.claude-office`, `ProgramArguments` `[nodeAbs, server.mjs]`, `RunAtLoad`, `KeepAlive`, `StandardOutPath`/`StandardErrorPath`, `EnvironmentVariables` PATH including node dir and `/Users/dev/.local/bin`).
-- [ ] **Step 2: Verify** `plutil -lint server/launchd/com.henry.claude-office.plist` → OK; `bash -n server/install.sh` → OK.
+- [ ] **Step 1: Write plist** (`Label com.henry.claude-pulse`, `ProgramArguments` `[nodeAbs, server.mjs]`, `RunAtLoad`, `KeepAlive`, `StandardOutPath`/`StandardErrorPath`, `EnvironmentVariables` PATH including node dir and `/Users/dev/.local/bin`).
+- [ ] **Step 2: Verify** `plutil -lint server/launchd/com.henry.claude-pulse.plist` → OK; `bash -n server/install.sh` → OK.
 - [ ] **Step 3: Commit** `"chore: launchd and install script"`
 
 ---

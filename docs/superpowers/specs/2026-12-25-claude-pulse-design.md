@@ -1,4 +1,4 @@
-# Claude Office — remote Claude Code monitor for Android over Tailscale
+# Claude Pulse — remote Claude Code monitor for Android over Tailscale
 
 Date: 2026-12-25
 Status: draft — awaiting user approval
@@ -71,12 +71,12 @@ Monitor and steer Claude Code sessions running on this Mac from an Android phone
 ```
 Android app (Kotlin/Compose)                Mac
 ┌──────────────────────────┐   Tailscale   ┌──────────────────────────────────┐
-│ Office screen (Canvas)    │◄── SSE ──────│ claude-office server (Node 26,  │
+│ Office screen (Canvas)    │◄── SSE ──────│ claude-pulse server (Node 26,  │
 │ Session detail            │── REST ─────►│ zero deps, bound 100.x.y.z) │
 │ Settings (URL + token)    │              │  ├─ hook endpoints (local only)  │
 │ Foreground MonitorService │              │  ├─ session registry             │
 └──────────────────────────┘              │  ├─ prompt queue + resume spawner │
-                                          │  └─ state dir ~/.claude-office/  │
+                                          │  └─ state dir ~/.claude-pulse/  │
                                           └───────▲──────────────▲──────────┘
                                                   │ stdin/stdout │ poll 2 s
                                      Claude Code hooks     claude agents --json
@@ -85,10 +85,10 @@ Android app (Kotlin/Compose)                Mac
                                       Stop)
 ```
 
-### Server (`~/Projects/claude-office/server/`)
+### Server (`~/Projects/claude-pulse/server/`)
 
 - Node 26 built-in `http` only; no npm dependencies. Listens on `100.x.y.z:8765` (port configurable).
-- State dir `~/.claude-office/`: `token` (32 random bytes hex, mode 0600, created on first run and printed once), `queues.json`.
+- State dir `~/.claude-pulse/`: `token` (32 random bytes hex, mode 0600, created on first run and printed once), `queues.json`.
 - Phone routes (require token): `GET /api/state`, `GET /api/stream` (SSE), `GET /api/archive`, `POST /api/sessions/:id/decision`, `POST /api/sessions/:id/prompt`, `DELETE /api/sessions/:id/queue/:qid`, `GET /health`.
 - Hook routes (accepted only when the connecting socket address equals the server's own tailnet IP; no token so hooks work without reading the secret): `POST /hook/permission-request`, `POST /hook/question`, `POST /hook/event`.
 - Hook scripts `server/hooks/*.mjs`: read stdin JSON, POST to the server with a timeout slightly under the hook timeout, write the server's response (if any) to stdout, exit 0. Any error (server down, timeout) → exit 0 with no output → Claude's normal prompt flow.
@@ -105,7 +105,7 @@ Android app (Kotlin/Compose)                Mac
 - AskUserQuestion pending item: `questions` verbatim (question, header, options with label + description, multiSelect); UI allows picking an option or typing an "Other" string; answer map keyed by exact question text; returned as `updatedInput: {questions, answers}` with `permissionDecision: "allow"`.
 - Permission decision: allow → `{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}`; deny → same with `{"behavior":"deny","message":"Denied from phone"}`.
 
-### Android app (`~/Projects/claude-office/android/`)
+### Android app (`~/Projects/claude-pulse/android/`)
 
 - Kotlin + Jetpack Compose (Material 3), minSdk 26, OkHttp (HTTP + SSE), kotlinx.serialization. Built with Gradle wrapper; `ANDROID_HOME=/opt/homebrew/share/android-commandlinetools`, `JAVA_HOME` = openjdk@17. Installed via `adb` (USB or wireless debugging).
 - Cleartext allowed only for `100.x.y.z` via `network_security_config.xml`.
@@ -115,7 +115,7 @@ Android app (Kotlin/Compose)                Mac
 
 ### Ops
 
-- `~/Library/LaunchAgents/com.henry.claude-office.plist` (RunAtLoad, KeepAlive, logs to `~/.claude-office/server.log`).
+- `~/Library/LaunchAgents/com.henry.claude-pulse.plist` (RunAtLoad, KeepAlive, logs to `~/.claude-pulse/server.log`).
 - Server spawns/stops `caffeinate -i` while any session is running or waiting or has a pending action.
 
 ## Testing

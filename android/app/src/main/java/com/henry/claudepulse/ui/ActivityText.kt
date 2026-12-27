@@ -1,6 +1,6 @@
-package com.henry.claudeoffice.ui
+package com.henry.claudepulse.ui
 
-import com.henry.claudeoffice.Activity
+import com.henry.claudepulse.Activity
 
 // Pure text/history helpers shared by the home, session and archive screens.
 // Shorten a macOS/Linux home directory prefix (/Users/<name> or /home/<name>) to ~.

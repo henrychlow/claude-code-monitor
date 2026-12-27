@@ -1,5 +1,5 @@
 {
-  "name": "claude-office-server",
+  "name": "claude-pulse-server",
   "private": true,
   "type": "module",
   "scripts": {

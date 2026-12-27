@@ -1,4 +1,4 @@
-package com.henry.claudeoffice.ui
+package com.henry.claudepulse.ui
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -65,16 +65,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.henry.claudeoffice.Activity
-import com.henry.claudeoffice.Option
-import com.henry.claudeoffice.Pending
-import com.henry.claudeoffice.QueuedPrompt
-import com.henry.claudeoffice.Repository
-import com.henry.claudeoffice.Session
-import com.henry.claudeoffice.buildAnswers
-import com.henry.claudeoffice.canSubmit
-import com.henry.claudeoffice.visiblePending
-import com.henry.claudeoffice.ui.promptGroups
+import com.henry.claudepulse.Activity
+import com.henry.claudepulse.Option
+import com.henry.claudepulse.Pending
+import com.henry.claudepulse.QueuedPrompt
+import com.henry.claudepulse.Repository
+import com.henry.claudepulse.Session
+import com.henry.claudepulse.buildAnswers
+import com.henry.claudepulse.canSubmit
+import com.henry.claudepulse.visiblePending
+import com.henry.claudepulse.ui.promptGroups
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json

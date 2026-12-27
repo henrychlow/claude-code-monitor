@@ -1,4 +1,4 @@
-package com.henry.claudeoffice
+package com.henry.claudepulse
 
 import org.junit.Assert.assertEquals
 import org.junit.Test

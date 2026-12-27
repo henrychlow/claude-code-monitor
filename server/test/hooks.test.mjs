@@ -39,7 +39,7 @@ test("permission hook prints server allow JSON and forwards stdin", async (t) =>
   });
   t.after(() => s.close());
   const stdin = JSON.stringify({ session_id: "s1", tool_name: "Bash", tool_input: { command: "ls" } });
-  const r = await runScript(HOOKS + "permission-request.mjs", { stdin, env: { CLAUDE_OFFICE_HOST: "127.0.0.1", CLAUDE_OFFICE_PORT: String(port) } });
+  const r = await runScript(HOOKS + "permission-request.mjs", { stdin, env: { CLAUDE_PULSE_HOST: "127.0.0.1", CLAUDE_PULSE_PORT: String(port) } });
   assert.equal(r.code, 0);
   assert.deepEqual(JSON.parse(r.stdout), { hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "allow" } } });
   assert.equal(got, stdin);
@@ -49,7 +49,7 @@ test("permission hook prints server allow JSON and forwards stdin", async (t) =>
 test("hook exits 0 silently when server is down", async () => {
   const { s, port } = await listen(() => {});
   await new Promise((r) => s.close(r));
-  const r = await runScript(HOOKS + "question.mjs", { env: { CLAUDE_OFFICE_HOST: "127.0.0.1", CLAUDE_OFFICE_PORT: String(port) } });
+  const r = await runScript(HOOKS + "question.mjs", { env: { CLAUDE_PULSE_HOST: "127.0.0.1", CLAUDE_PULSE_PORT: String(port) } });
   assert.equal(r.code, 0);
   assert.equal(r.stdout, "");
   assert.ok(r.ms < 2000, `took ${r.ms}ms`);
@@ -61,7 +61,7 @@ test("hook exits 0 silently when server dies mid-wait", async (t) => {
     setTimeout(() => req.socket.destroy(), 50);
   });
   t.after(() => s.close());
-  const r = await runScript(HOOKS + "permission-request.mjs", { env: { CLAUDE_OFFICE_HOST: "127.0.0.1", CLAUDE_OFFICE_PORT: String(port) } });
+  const r = await runScript(HOOKS + "permission-request.mjs", { env: { CLAUDE_PULSE_HOST: "127.0.0.1", CLAUDE_PULSE_PORT: String(port) } });
   assert.equal(r.code, 0);
   assert.equal(r.stdout, "");
 });
@@ -90,9 +90,9 @@ test("installer is idempotent, preserves unrelated hooks, uninstall restores", a
   assert.equal(installed.hooks.PermissionRequest[0].hooks[0].timeout, 300);
   assert.equal(installed.hooks.PreToolUse.length, 1);
   assert.equal(installed.hooks.PreToolUse[0].matcher, "AskUserQuestion");
-  assert.ok(installed.hooks.PreToolUse[0].hooks[0].command.includes("claude-code-monitor/server/hooks/question.mjs"));
+  assert.ok(installed.hooks.PreToolUse[0].hooks[0].command.includes("claude-pulse/server/hooks/question.mjs"));
   assert.equal(installed.hooks.Stop.length, 2); // unrelated + ours
-  assert.ok(existsSync(file + ".bak-claude-office"));
+  assert.ok(existsSync(file + ".bak-claude-pulse"));
   await run("uninstall");
   assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), original);
 });

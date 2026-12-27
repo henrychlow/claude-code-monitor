@@ -1,11 +1,11 @@
-package com.henry.claudeoffice
+package com.henry.claudepulse
 
-import com.henry.claudeoffice.ui.PromptGroup
-import com.henry.claudeoffice.ui.activityLabel
-import com.henry.claudeoffice.ui.activitySummary
-import com.henry.claudeoffice.ui.groupEnd
-import com.henry.claudeoffice.ui.prettyPath
-import com.henry.claudeoffice.ui.promptGroups
+import com.henry.claudepulse.ui.PromptGroup
+import com.henry.claudepulse.ui.activityLabel
+import com.henry.claudepulse.ui.activitySummary
+import com.henry.claudepulse.ui.groupEnd
+import com.henry.claudepulse.ui.prettyPath
+import com.henry.claudepulse.ui.promptGroups
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

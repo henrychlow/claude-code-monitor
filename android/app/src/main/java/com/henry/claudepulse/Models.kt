@@ -1,4 +1,4 @@
-package com.henry.claudeoffice
+package com.henry.claudepulse
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json

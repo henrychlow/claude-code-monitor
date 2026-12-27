@@ -1,4 +1,4 @@
-package com.henry.claudeoffice.ui
+package com.henry.claudepulse.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -33,9 +33,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.henry.claudeoffice.Api
-import com.henry.claudeoffice.SettingsStore
-import com.henry.claudeoffice.normalizeBaseUrl
+import com.henry.claudepulse.Api
+import com.henry.claudepulse.SettingsStore
+import com.henry.claudepulse.normalizeBaseUrl
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -82,7 +82,7 @@ fun SettingsScreen(
             OutlinedTextField(
                 value = token,
                 onValueChange = { token = it },
-                label = { Text("Token (from ~/.claude-office/token)") },
+                label = { Text("Token (from ~/.claude-pulse/token)") },
                 visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
                 trailingIcon = { GlassTextButton(if (showToken) "Hide" else "Show", { showToken = !showToken }, color = GlassAccent) },
                 shape = RoundedCornerShape(16.dp),

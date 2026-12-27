@@ -6,10 +6,10 @@ plugins {
 }
 
 android {
-    namespace = "com.henry.claudeoffice"
+    namespace = "com.henry.claudepulse"
     compileSdk = 35
     defaultConfig {
-        applicationId = "com.henry.claudeoffice"
+        applicationId = "com.henry.claudepulse"
         minSdk = 26
         targetSdk = 35
         versionCode = 2

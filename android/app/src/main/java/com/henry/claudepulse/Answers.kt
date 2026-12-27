@@ -1,4 +1,4 @@
-package com.henry.claudeoffice
+package com.henry.claudepulse
 
 fun buildAnswers(
     questions: List<Question>,

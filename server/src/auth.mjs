@@ -42,6 +42,6 @@ export function isLocalRequest(req, hostIp) {
 export function startupTokenMessage({ fresh, token, stateDir, isTTY }) {
   if (!fresh) return "";
   return isTTY
-    ? `Claude Office token (paste into app Settings): ${token}`
-    : `Claude Office token created at ${stateDir}/token (read it to paste into app Settings)`;
+    ? `Claude Pulse token (paste into app Settings): ${token}`
+    : `Claude Pulse token created at ${stateDir}/token (read it to paste into app Settings)`;
 }

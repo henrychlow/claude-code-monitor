@@ -1,4 +1,4 @@
-package com.henry.claudeoffice
+package com.henry.claudepulse
 
 data class SseEvent(val event: String, val data: String)
 

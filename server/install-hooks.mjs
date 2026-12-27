@@ -4,8 +4,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HOOKS_DIR = fileURLToPath(new URL("./hooks/", import.meta.url));
-const NODE_BIN = process.env.CLAUDE_OFFICE_NODE_BIN || process.execPath;
-const MARKER = "claude-code-monitor/server/hooks/";
+const NODE_BIN = process.env.CLAUDE_PULSE_NODE_BIN || process.execPath;
+const MARKER = "claude-pulse/server/hooks/";
 
 function ourHooks() {
   const cmd = (f) => `${NODE_BIN} ${join(HOOKS_DIR, f)}`;
@@ -40,7 +40,7 @@ const settings = JSON.parse(before);
 settings.hooks ??= {};
 
 if (mode === "install") {
-  const backup = file + ".bak-claude-office";
+  const backup = file + ".bak-claude-pulse";
   if (existsSync(file) && !existsSync(backup)) copyFileSync(file, backup);
   for (const [event, entry] of Object.entries(ourHooks())) {
     settings.hooks[event] = [...stripOurs(settings.hooks[event]), entry];
@@ -54,4 +54,4 @@ if (mode === "install") {
 }
 
 writeFileSync(file, JSON.stringify(settings, null, 2) + "\n");
-console.log(`${mode}ed Claude Office hooks in ${file}`);
+console.log(`${mode}ed Claude Pulse hooks in ${file}`);

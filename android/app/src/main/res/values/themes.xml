@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.ClaudeOffice" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.ClaudePulse" parent="android:Theme.Material.Light.NoActionBar" />
 </resources>

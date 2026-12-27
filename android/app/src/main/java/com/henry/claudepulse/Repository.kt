@@ -1,4 +1,4 @@
-package com.henry.claudeoffice
+package com.henry.claudepulse
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

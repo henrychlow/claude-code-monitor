@@ -11,7 +11,7 @@ import { spawnResume, isPhoneTurn } from "./resume.mjs";
 import { createServer } from "./http.mjs";
 
 function resolveHost() {
-  if (process.env.CLAUDE_OFFICE_HOST) return process.env.CLAUDE_OFFICE_HOST;
+  if (process.env.CLAUDE_PULSE_HOST) return process.env.CLAUDE_PULSE_HOST;
   for (const bin of ["tailscale", "/Applications/Tailscale.app/Contents/MacOS/Tailscale"]) {
     try {
       const ip = execFileSync(bin, ["ip", "-4"], { encoding: "utf8" }).trim().split("\n")[0].trim();
@@ -21,9 +21,9 @@ function resolveHost() {
   return "127.0.0.1";
 }
 const HOST = resolveHost();
-const PORT = Number(process.env.CLAUDE_OFFICE_PORT || 8765);
-const STATE_DIR = process.env.CLAUDE_OFFICE_STATE_DIR || join(homedir(), ".claude-office");
-const PROJECTS_DIR = process.env.CLAUDE_OFFICE_PROJECTS_DIR || join(homedir(), ".claude", "projects");
+const PORT = Number(process.env.CLAUDE_PULSE_PORT || 8765);
+const STATE_DIR = process.env.CLAUDE_PULSE_STATE_DIR || join(homedir(), ".claude-pulse");
+const PROJECTS_DIR = process.env.CLAUDE_PULSE_PROJECTS_DIR || join(homedir(), ".claude", "projects");
 
 const fresh = !existsSync(join(STATE_DIR, "token"));
 const token = await loadOrCreateToken(STATE_DIR);
@@ -69,7 +69,7 @@ async function tick() {
 }
 
 server.listen(PORT, HOST, () => {
-  console.log(`Claude Office listening on http://${HOST}:${PORT}`);
+  console.log(`Claude Pulse listening on http://${HOST}:${PORT}`);
   tick();
 });
 setInterval(tick, 2000);

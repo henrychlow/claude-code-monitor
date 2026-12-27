@@ -1,4 +1,4 @@
-package com.henry.claudeoffice.ui
+package com.henry.claudepulse.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,8 +35,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.henry.claudeoffice.ArchiveEntry
-import com.henry.claudeoffice.Repository
+import com.henry.claudepulse.ArchiveEntry
+import com.henry.claudepulse.Repository
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

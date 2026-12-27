@@ -1,4 +1,4 @@
-# Claude Office — Android App Implementation Plan
+# Claude Pulse — Android App Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -8,11 +8,11 @@
 
 **Tech Stack:** Kotlin 2.0.21, Jetpack Compose (BOM 2024.12.01, Material 3), AGP 8.7.3, Gradle 8.9, OkHttp 4.12.0, kotlinx.serialization-json 1.7.3, coroutines-android 1.9.0, activity-compose 1.9.3. compileSdk/targetSdk 35, minSdk 26.
 
-**Spec:** `docs/superpowers/specs/2026-12-25-claude-office-design.md` (server contract: `docs/superpowers/plans/2026-12-25-claude-office-server.md`, Global Constraints)
+**Spec:** `docs/superpowers/specs/2026-12-25-claude-pulse-design.md` (server contract: `docs/superpowers/plans/2026-12-25-claude-pulse-server.md`, Global Constraints)
 
 ## Global Constraints
 
-- Project dir `/Users/dev/Projects/claude-code-monitor/android/`, package `com.henry.claudeoffice`.
+- Project dir `/Users/dev/Projects/claude-pulse/android/`, package `com.henry.claudepulse`.
 - Build env: `ANDROID_HOME=/opt/homebrew/share/android-commandlinetools`, `JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home`. `local.properties` has `sdk.dir=/opt/homebrew/share/android-commandlinetools` (git-ignored).
 - Default server URL `http://100.x.y.z:8765`; token pasted by user in Settings; sent as `Authorization: Bearer <token>` on every REST and SSE request. Token stored in app-private SharedPreferences, never logged.
 - Cleartext HTTP allowed only for host `100.x.y.z` (`network_security_config.xml`).
@@ -36,7 +36,7 @@
 **Files:**
 - Create: `android/settings.gradle.kts`, `android/build.gradle.kts`, `android/gradle.properties`, `android/.gitignore`, `android/local.properties`
 - Create: `android/app/build.gradle.kts`, `android/app/src/main/AndroidManifest.xml`, `android/app/src/main/res/xml/network_security_config.xml`, `android/app/src/main/res/values/strings.xml`, `android/app/src/main/res/values/themes.xml`
-- Create: `android/app/src/main/java/com/henry/claudeoffice/MainActivity.kt` (shows `Text("Claude Office")`)
+- Create: `android/app/src/main/java/com/henry/claudepulse/MainActivity.kt` (shows `Text("Claude Pulse")`)
 - Tool: download Gradle 8.9 to `/tmp` (`curl -L -o /tmp/gradle-8.9-bin.zip https://services.gradle.org/distributions/gradle-8.9-bin.zip && unzip -q ... -d /tmp`), run `/tmp/gradle-8.9/bin/gradle wrapper --gradle-version 8.9` inside `android/` to generate `gradlew` + wrapper jar.
 
 Steps:
@@ -50,10 +50,10 @@ Steps:
 ### Task 2: Models, answer builder, SSE parser (pure Kotlin, unit tested)
 
 **Files:**
-- Create: `app/src/main/java/com/henry/claudeoffice/Models.kt`
-- Create: `app/src/main/java/com/henry/claudeoffice/Answers.kt`
-- Create: `app/src/main/java/com/henry/claudeoffice/Sse.kt`
-- Test: `app/src/test/java/com/henry/claudeoffice/ModelsTest.kt`, `AnswersTest.kt`, `SseTest.kt`
+- Create: `app/src/main/java/com/henry/claudepulse/Models.kt`
+- Create: `app/src/main/java/com/henry/claudepulse/Answers.kt`
+- Create: `app/src/main/java/com/henry/claudepulse/Sse.kt`
+- Test: `app/src/test/java/com/henry/claudepulse/ModelsTest.kt`, `AnswersTest.kt`, `SseTest.kt`
 
 **Interfaces:**
 - `Models.kt`: `@Serializable data class Snapshot(val sessions: List<Session> = emptyList())`; `Session(id, title="", cwd="", project="", status="idle", waitingFor:String?=null, activity:List<Activity> = emptyList(), usage:Usage = Usage(), context:ContextInfo = ContextInfo(), startedAt:String?=null, turnStartedAt:String?=null, lastActivity:String?=null, pending:List<Pending> = emptyList(), queue:List<QueuedPrompt> = emptyList())`; `Activity(at="", kind="text", text="", tool:String?=null, error:Boolean=false)`; `Usage(input=0L, output=0L, cacheRead=0L, cacheWrite=0L)`; `ContextInfo(tokens=0L, window:Long?=null)`; `Pending` = flat data class with `id, sessionId, kind` (`"permission"`/`"question"`), `toolName:String?=null, toolInput:JsonElement?=null, questions:List<Question> = emptyList(), createdAt="", expiresAt=""`; `Question(question, header="", options:List<Option> = emptyList(), multiSelect=false)`; `Option(label, description="")`; `QueuedPrompt(id, text, createdAt="")`; `ArchiveEntry(id, title="", cwd="", project="", lastActivity:String?=null)`; `ArchiveResponse(sessions: List<ArchiveEntry> = emptyList())`; `val AppJson = Json { ignoreUnknownKeys = true; encodeDefaults = true; explicitNulls = false }`.
@@ -70,12 +70,12 @@ Steps:
 ### Task 3: Settings store + Settings screen
 
 **Files:**
-- Create: `app/src/main/java/com/henry/claudeoffice/SettingsStore.kt`
-- Create: `app/src/main/java/com/henry/claudeoffice/ui/SettingsScreen.kt`
-- Test: `app/src/test/java/com/henry/claudeoffice/BaseUrlTest.kt` (URL normalization)
+- Create: `app/src/main/java/com/henry/claudepulse/SettingsStore.kt`
+- Create: `app/src/main/java/com/henry/claudepulse/ui/SettingsScreen.kt`
+- Test: `app/src/test/java/com/henry/claudepulse/BaseUrlTest.kt` (URL normalization)
 
 **Interfaces:**
-- `class SettingsStore(context: Context)` with `var serverUrl: String` (default `"http://100.x.y.z:8765"`), `var token: String` (default `""`), backed by `context.getSharedPreferences("claude_office", MODE_PRIVATE)`.
+- `class SettingsStore(context: Context)` with `var serverUrl: String` (default `"http://100.x.y.z:8765"`), `var token: String` (default `""`), backed by `context.getSharedPreferences("claude_pulse", MODE_PRIVATE)`.
 - `fun normalizeBaseUrl(input: String): String` — trim, strip trailing `/`, prepend `http://` when no scheme.
 - `SettingsScreen(store, onSaved: () -> Unit, onStartService: () -> Unit, onStopService: () -> Unit)`: OutlinedTextFields for URL and token (token masked with show toggle), Save button, "Test connection" button calling `GET /health` with Bearer token → shows "OK" or error text, buttons "Enable monitoring" / "Disable monitoring".
 
@@ -88,9 +88,9 @@ Steps:
 ### Task 4: API client + Repository (SSE + actions)
 
 **Files:**
-- Create: `app/src/main/java/com/henry/claudeoffice/Api.kt`
-- Create: `app/src/main/java/com/henry/claudeoffice/Repository.kt`
-- Test: `app/src/test/java/com/henry/claudeoffice/DecisionBodyTest.kt`
+- Create: `app/src/main/java/com/henry/claudepulse/Api.kt`
+- Create: `app/src/main/java/com/henry/claudepulse/Repository.kt`
+- Test: `app/src/test/java/com/henry/claudepulse/DecisionBodyTest.kt`
 
 **Interfaces:**
 - `class Api(private val baseUrl: () -> String, private val token: () -> String)` using one `OkHttpClient` with 10 s connect / 15 s read for REST and a second client with readTimeout 0 for SSE:
@@ -116,13 +116,13 @@ Steps:
 ### Task 5: Office screen (Canvas cartoon cubicles)
 
 **Files:**
-- Create: `app/src/main/java/com/henry/claudeoffice/ui/OfficeScreen.kt`
-- Create: `app/src/main/java/com/henry/claudeoffice/ui/Theme.kt` (warm office palette: wall `#F5E6C8`/`#EAD9B8`, cubicle panel `#8FB3D9`, desk `#B07B4F`, Claude orange `#D97757`, dark ink `#2B2A28`)
+- Create: `app/src/main/java/com/henry/claudepulse/ui/OfficeScreen.kt`
+- Create: `app/src/main/java/com/henry/claudepulse/ui/Theme.kt` (warm office palette: wall `#F5E6C8`/`#EAD9B8`, cubicle panel `#8FB3D9`, desk `#B07B4F`, Claude orange `#D97757`, dark ink `#2B2A28`)
 
 **Interfaces:**
 - `@Composable fun OfficeScreen(snapshot: Snapshot?, connection: String, onOpen: (String) -> Unit, onSettings: () -> Unit)`
 - `@Composable fun Cubicle(session: Session, onClick: () -> Unit)` — `Card` with `Canvas` (height ~140.dp): cubicle back panel, desk, monitor rectangle, orange blob (rounded body, two eyes, mouth), computed from `session.status`: `"working"` = vertical bob offset + small typing motion on monitor (animate with `rememberInfiniteTransition`), `"waiting"` = bounce + red badge with `"!"`, `"idle"` = `"z Z"` text above. Below canvas: title (maxLines 1, ellipsis), project, status label, total tokens `input+output` formatted compact (`12.3k`), elapsed since `turnStartedAt`/`lastActivity` updated every second, pending count chip.
-- Grid: `LazyVerticalGrid(GridCells.Adaptive(minSize = 160.dp))`; top bar title "Claude Office", connection dot (green live / amber connecting / red offline), settings icon; empty state text "No sessions working right now".
+- Grid: `LazyVerticalGrid(GridCells.Adaptive(minSize = 160.dp))`; top bar title "Claude Pulse", connection dot (green live / amber connecting / red offline), settings icon; empty state text "No sessions working right now".
 
 - [ ] **Step 1:** Write Theme + OfficeScreen + Cubicle. No unit test for Canvas; compile check.
 - [ ] **Step 2:** `./gradlew compileDebugKotlin` → pass. Commit `"feat(android): office screen"`.
@@ -132,7 +132,7 @@ Steps:
 ### Task 6: Session detail screen
 
 **Files:**
-- Create: `app/src/main/java/com/henry/claudeoffice/ui/SessionScreen.kt`
+- Create: `app/src/main/java/com/henry/claudepulse/ui/SessionScreen.kt`
 
 **Interfaces:**
 - `@Composable fun SessionScreen(sessionId: String, live: Session?, api: Api, onBack: () -> Unit, onDone: () -> Unit)` — loads `api.session(id)` on open and refreshes on `live` changes; keeps local `detail: Session?`.
@@ -151,8 +151,8 @@ Steps:
 ### Task 7: Archive + Settings wiring + MainActivity navigation
 
 **Files:**
-- Create: `app/src/main/java/com/henry/claudeoffice/ui/ArchiveScreen.kt`
-- Modify: `app/src/main/java/com/henry/claudeoffice/MainActivity.kt`
+- Create: `app/src/main/java/com/henry/claudepulse/ui/ArchiveScreen.kt`
+- Modify: `app/src/main/java/com/henry/claudepulse/MainActivity.kt`
 
 **Interfaces:**
 - `ArchiveScreen(api, onOpen: (String) -> Unit, onBack)` — loads `api.archive()` in `LaunchedEffect`, list title/project/lastActivity, tap opens `SessionScreen`.
@@ -165,12 +165,12 @@ Steps:
 ### Task 8: Foreground MonitorService + notifications
 
 **Files:**
-- Create: `app/src/main/java/com/henry/claudeoffice/MonitorService.kt`
+- Create: `app/src/main/java/com/henry/claudepulse/MonitorService.kt`
 - Modify: `app/src/main/AndroidManifest.xml` (declare service `android:foregroundServiceType="dataSync"`, `android:exported="false"`)
 - Modify: `MainActivity.kt` (request `POST_NOTIFICATIONS` on API 33+; start/stop service from Settings buttons; pass `"sessionId"` extra when notification tapped)
 
 **Interfaces:**
-- `MonitorService : Service()`: `onStartCommand` → `startForeground(1, buildOngoing())` ("Claude Office — monitoring"); starts its own `CoroutineScope(SupervisorJob() + Dispatchers.IO)` with `Repository(api)` loop; on each snapshot: for every session with `pending` non-empty, post/update notification id = `session.id.hashCode()` with title = session title, text = `"Needs approval: ${p.toolName}"` or `"Question waiting"` (count if >1), `PendingIntent` to `MainActivity` with `sessionId` extra and `FLAG_IMMUTABLE or FLAG_UPDATE_CURRENT`; cancel notifications for sessions that no longer have pending. Channel `"pending"` importance HIGH, channel `"ongoing"` LOW. `onDestroy` cancels scope. `START_STICKY`.
+- `MonitorService : Service()`: `onStartCommand` → `startForeground(1, buildOngoing())` ("Claude Pulse — monitoring"); starts its own `CoroutineScope(SupervisorJob() + Dispatchers.IO)` with `Repository(api)` loop; on each snapshot: for every session with `pending` non-empty, post/update notification id = `session.id.hashCode()` with title = session title, text = `"Needs approval: ${p.toolName}"` or `"Question waiting"` (count if >1), `PendingIntent` to `MainActivity` with `sessionId` extra and `FLAG_IMMUTABLE or FLAG_UPDATE_CURRENT`; cancel notifications for sessions that no longer have pending. Channel `"pending"` importance HIGH, channel `"ongoing"` LOW. `onDestroy` cancels scope. `START_STICKY`.
 - Token/URL read via `SettingsStore` at start; if token empty, `stopSelf()`.
 
 - [ ] **Step 1:** Implement; compile; assembleDebug. Commit `"feat(android): foreground monitor service"`.
@@ -181,5 +181,5 @@ Steps:
 
 - [ ] `cd android && ANDROID_HOME=/opt/homebrew/share/android-commandlinetools JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home ./gradlew testDebugUnitTest assembleDebug` → tests pass, APK built.
 - [ ] Phone on same Wi-Fi or USB with wireless debugging: `adb connect <phone-ip>:<port>` (or USB), `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
-- [ ] On phone: Tailscale on; open app → Settings → URL `http://100.x.y.z:8765`, paste token from `~/.claude-office/token`, Test connection → OK, Enable monitoring (allow notifications, exempt from battery optimization).
+- [ ] On phone: Tailscale on; open app → Settings → URL `http://100.x.y.z:8765`, paste token from `~/.claude-pulse/token`, Test connection → OK, Enable monitoring (allow notifications, exempt from battery optimization).
 - [ ] With phone on **mobile data + Tailscale**: verify Office shows the live sessions, tapping opens detail, permission prompt from a scratch Claude session → notification arrives → Approve works; AskUserQuestion single + multi-select + Other answered from phone; phone prompt queues and flushes. Commit any fixes.

@@ -1,4 +1,4 @@
-package com.henry.claudeoffice.ui
+package com.henry.claudepulse.ui
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -55,9 +55,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.henry.claudeoffice.Session
-import com.henry.claudeoffice.Snapshot
-import com.henry.claudeoffice.visiblePending
+import com.henry.claudepulse.Session
+import com.henry.claudepulse.Snapshot
+import com.henry.claudepulse.visiblePending
 import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)

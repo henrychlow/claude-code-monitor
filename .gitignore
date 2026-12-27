@@ -24,8 +24,8 @@ server/node_modules/
 *.log
 server/*.log
 
-# Secrets and local state (token lives in ~/.claude-office/token, never in the repo)
-.claude-office/
+# Secrets and local state (token lives in ~/.claude-pulse/token, never in the repo)
+.claude-pulse/
 token
 .env
 *.keystore

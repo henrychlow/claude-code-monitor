@@ -3,19 +3,19 @@ set -euo pipefail
 MODE="${1:-install}"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-SRC="$SCRIPT_DIR/launchd/com.henry.claude-office.plist"
-DST="$HOME/Library/LaunchAgents/com.henry.claude-office.plist"
+SRC="$SCRIPT_DIR/launchd/com.henry.claude-pulse.plist"
+DST="$HOME/Library/LaunchAgents/com.henry.claude-pulse.plist"
 UID_NUM="$(id -u)"
-mkdir -p "$HOME/.claude-office" "$HOME/Library/LaunchAgents"
+mkdir -p "$HOME/.claude-pulse" "$HOME/Library/LaunchAgents"
 case "$MODE" in
   install)
-    NODE_BIN="${CLAUDE_OFFICE_NODE_BIN:-$(command -v node || true)}"
+    NODE_BIN="${CLAUDE_PULSE_NODE_BIN:-$(command -v node || true)}"
     [ -n "$NODE_BIN" ] || { echo "node not found on PATH" >&2; exit 1; }
     TS_BIN="$(command -v tailscale || true)"
     [ -n "$TS_BIN" ] || TS_BIN="/Applications/Tailscale.app/Contents/MacOS/Tailscale"
-    HOST="${CLAUDE_OFFICE_HOST:-$("$TS_BIN" ip -4 2>/dev/null | head -1 || true)}"
+    HOST="${CLAUDE_PULSE_HOST:-$("$TS_BIN" ip -4 2>/dev/null | head -1 || true)}"
     [ -n "$HOST" ] || HOST="127.0.0.1"
-    python3 -I - "$SRC" "$DST" "$NODE_BIN" "$PROJECT_DIR/server/src/server.mjs" "$HOST" "$(dirname "$NODE_BIN"):$HOME/.local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin" "$HOME/.claude-office/server.log" <<'PY'
+    python3 -I - "$SRC" "$DST" "$NODE_BIN" "$PROJECT_DIR/server/src/server.mjs" "$HOST" "$(dirname "$NODE_BIN"):$HOME/.local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin" "$HOME/.claude-pulse/server.log" <<'PY'
 import sys
 src, dst, node, server, host, path, log = sys.argv[1:8]
 s = open(src).read()

@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
   <key>Label</key>
-  <string>com.henry.claude-office</string>
+  <string>com.henry.claude-pulse</string>
   <key>ProgramArguments</key>
   <array>
     <string>__NODE_BIN__</string>
@@ -11,9 +11,9 @@
   </array>
   <key>EnvironmentVariables</key>
   <dict>
-    <key>CLAUDE_OFFICE_HOST</key>
+    <key>CLAUDE_PULSE_HOST</key>
     <string>__HOST__</string>
-    <key>CLAUDE_OFFICE_PORT</key>
+    <key>CLAUDE_PULSE_PORT</key>
     <string>8765</string>
     <key>PATH</key>
     <string>__PATH__</string>

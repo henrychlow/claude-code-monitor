@@ -1,4 +1,4 @@
-package com.henry.claudeoffice.ui
+package com.henry.claudepulse.ui
 
 import java.time.Instant
 

@@ -1,4 +1,4 @@
-package com.henry.claudeoffice
+package com.henry.claudepulse
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -30,7 +30,7 @@ class MonitorService : Service() {
         val pi = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val ongoing = NotificationCompat.Builder(this, "ongoing")
             .setSmallIcon(android.R.drawable.ic_menu_info_details)
-            .setContentTitle("Claude Office")
+            .setContentTitle("Claude Pulse")
             .setContentText("Monitoring sessions")
             .setContentIntent(pi)
             .setOngoing(true)

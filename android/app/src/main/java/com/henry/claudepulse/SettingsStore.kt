@@ -1,9 +1,9 @@
-package com.henry.claudeoffice
+package com.henry.claudepulse
 
 import android.content.Context
 
 class SettingsStore(context: Context) {
-    private val prefs = context.getSharedPreferences("claude_office", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences("claude_pulse", Context.MODE_PRIVATE)
 
     var serverUrl: String
         get() = prefs.getString("serverUrl", null) ?: DEFAULT_URL

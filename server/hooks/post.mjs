@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 function stateValue(name, fallback) {
   try {
-    return readFileSync(join(homedir(), ".claude-office", name), "utf8").trim() || fallback;
+    return readFileSync(join(homedir(), ".claude-pulse", name), "utf8").trim() || fallback;
   } catch {
     return fallback;
   }
@@ -13,8 +13,8 @@ function stateValue(name, fallback) {
 export async function postHook(
   pathname,
   {
-    host = process.env.CLAUDE_OFFICE_HOST || stateValue("host", "127.0.0.1"),
-    port = process.env.CLAUDE_OFFICE_PORT || stateValue("port", "8765"),
+    host = process.env.CLAUDE_PULSE_HOST || stateValue("host", "127.0.0.1"),
+    port = process.env.CLAUDE_PULSE_PORT || stateValue("port", "8765"),
     timeoutMs = 290_000,
   } = {},
 ) {

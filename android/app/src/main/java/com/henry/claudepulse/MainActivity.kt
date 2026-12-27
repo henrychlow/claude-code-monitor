@@ -1,4 +1,4 @@
-package com.henry.claudeoffice
+package com.henry.claudepulse
 
 import android.Manifest
 import android.content.Intent
@@ -41,12 +41,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import com.henry.claudeoffice.ui.ArchiveScreen
-import com.henry.claudeoffice.ui.AuroraBackground
-import com.henry.claudeoffice.ui.MinimalHomeScreen
-import com.henry.claudeoffice.ui.MinimalSessionScreen
-import com.henry.claudeoffice.ui.MinimalTheme
-import com.henry.claudeoffice.ui.SettingsScreen
+import com.henry.claudepulse.ui.ArchiveScreen
+import com.henry.claudepulse.ui.AuroraBackground
+import com.henry.claudepulse.ui.MinimalHomeScreen
+import com.henry.claudepulse.ui.MinimalSessionScreen
+import com.henry.claudepulse.ui.MinimalTheme
+import com.henry.claudepulse.ui.SettingsScreen
 
 class MainActivity : ComponentActivity() {
     private val deepSession = mutableStateOf<String?>(null)
@@ -62,7 +62,7 @@ class MainActivity : ComponentActivity() {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
         val store = SettingsStore(this)
-        setContent { ClaudeOfficeApp(store, deepSession) }
+        setContent { ClaudePulseApp(store, deepSession) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -73,7 +73,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun ClaudeOfficeApp(store: SettingsStore, deepSession: MutableState<String?>) {
+fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>) {
     val context = LocalContext.current
     val repo = remember { Repository(Api({ store.serverUrl }, { store.token })) }
     val snapshot by repo.snapshot.collectAsState()

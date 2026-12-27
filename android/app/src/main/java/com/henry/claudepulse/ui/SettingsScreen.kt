@@ -26,6 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -58,16 +59,18 @@ fun SettingsScreen(
         containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
-                windowInsets = WindowInsets(0, 0, 0, 0),
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, titleContentColor = GlassText),
-                title = { Text("Settings", fontWeight = FontWeight.SemiBold, color = GlassText) },
-                navigationIcon = { GlassTextButton("Back", onBack, modifier = Modifier.padding(start = 6.dp), color = GlassText.copy(alpha = 0.85f), fontSize = 13.sp) },
-            )
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                GlassTextButton("Back", onBack, color = GlassText.copy(alpha = 0.85f), fontSize = 13.sp)
+                Spacer(Modifier.width(8.dp))
+                Text("Settings", fontWeight = FontWeight.SemiBold, fontSize = 20.sp, color = GlassText)
+            }
         },
     ) { pad ->
         Column(
-            Modifier.fillMaxSize().padding(pad).navigationBarsPadding().padding(16.dp).verticalScroll(rememberScrollState()),
+            Modifier.fillMaxSize().padding(pad).navigationBarsPadding().padding(horizontal = Gutter, vertical = ItemGap).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             SectionLabel("Server")
@@ -75,6 +78,7 @@ fun SettingsScreen(
                 value = url,
                 onValueChange = { url = it },
                 label = { Text("Server URL") },
+                singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth(),
                 colors = fieldColors,
@@ -83,6 +87,7 @@ fun SettingsScreen(
                 value = token,
                 onValueChange = { token = it },
                 label = { Text("Token (from ~/.claude-pulse/token)") },
+                singleLine = true,
                 visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
                 trailingIcon = { GlassTextButton(if (showToken) "Hide" else "Show", { showToken = !showToken }, color = GlassAccent) },
                 shape = RoundedCornerShape(16.dp),

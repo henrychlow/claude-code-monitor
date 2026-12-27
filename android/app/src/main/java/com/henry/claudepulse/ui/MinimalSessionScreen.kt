@@ -1,8 +1,15 @@
 package com.henry.claudepulse.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.spring as springAnim
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -13,9 +20,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +35,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -58,7 +68,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -82,13 +97,22 @@ import kotlinx.serialization.json.JsonElement
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-fun MinimalSessionScreen(sessionId: String, live: Session?, repo: Repository, onBack: () -> Unit) {
+fun MinimalSessionScreen(
+    sessionId: String,
+    live: Session?,
+    repo: Repository,
+    onBack: () -> Unit,
+    pull: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
+    maxPull: Float = Float.MAX_VALUE,
+) {
     var detail by remember { mutableStateOf<Session?>(null) }
     var loadError by remember { mutableStateOf<String?>(null) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var draft by remember { mutableStateOf("") }
     var feedback by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
-    val expanded = remember(sessionId) { mutableStateOf(setOf<Int>()) }
+    // Prompt groups start collapsed: their thought/step rows only render after "Expand all" on that prompt.
+    val openGroups = remember(sessionId) { mutableStateOf(setOf<Int>()) }
+    val collapsedItems = remember(sessionId) { mutableStateOf(setOf<Int>()) }
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
 
@@ -126,47 +150,45 @@ fun MinimalSessionScreen(sessionId: String, live: Session?, repo: Repository, on
     val s = detail ?: live?.takeIf { it.id == sessionId }
 
     Scaffold(
+        modifier = Modifier.fillMaxSize(),
         containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            TopAppBar(
-                windowInsets = WindowInsets(0, 0, 0, 0),
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, titleContentColor = GlassText),
-                navigationIcon = {
-                    GlassTextButton("Back", onBack, color = GlassText.copy(alpha = 0.85f), fontSize = 13.sp)
-                },
-                title = {
-                    Column {
-                        Text(
-                            s?.title?.ifBlank { sessionId.take(8) } ?: sessionId.take(8),
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = GlassText,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            prettyPath(s?.cwd.orEmpty()),
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
-                            color = GlassMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                },
-                actions = {
-                    val waiting = s?.status == "waiting"
-                    val label = when (s?.status) { "working" -> "Working"; "waiting" -> "Needs you"; else -> "Idle" }
-                    val tint = when (s?.status) { "working" -> GlassAccent; "waiting" -> GlassDanger; else -> GlassMuted }
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 16.dp)) {
-                        MinimalStatusDot(tint, pulse = waiting)
-                        Spacer(Modifier.width(8.dp))
-                        Text(label, fontSize = 12.sp, color = tint)
-                    }
-                },
-            )
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                PullDownNotch(pull = pull, scope = scope, onBack = onBack, maxPull = maxPull)
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        s?.title?.ifBlank { sessionId.take(8) } ?: sessionId.take(8),
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = GlassText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        prettyPath(s?.cwd.orEmpty()),
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = GlassMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                val waiting = s?.status == "waiting"
+                val label = when (s?.status) { "working" -> "Working"; "waiting" -> "Needs you"; else -> "Idle" }
+                val tint = when (s?.status) { "working" -> GlassAccent; "waiting" -> GlassDanger; else -> GlassMuted }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    MinimalStatusDot(tint, pulse = waiting)
+                    Spacer(Modifier.width(8.dp))
+                    Text(label, fontSize = 12.sp, color = tint)
+                }
+                }
+            }
         },
         bottomBar = {
             MinimalPromptBar(
@@ -194,8 +216,8 @@ fun MinimalSessionScreen(sessionId: String, live: Session?, repo: Repository, on
         val acts = s.activity
         LazyColumn(
             Modifier.fillMaxSize().padding(pad),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(horizontal = Gutter, vertical = ItemGap),
+            verticalArrangement = Arrangement.spacedBy(ItemGap),
         ) {
             item(key = "info") { MinimalInfoRow(s, now) }
             item(key = "stats") { MinimalStats(s) }
@@ -219,38 +241,46 @@ fun MinimalSessionScreen(sessionId: String, live: Session?, repo: Repository, on
             } else {
                 val groups = promptGroups(acts)
                 for (g in groups) {
-                    val allExpanded = g.items.isNotEmpty() && g.items.all { it in expanded.value }
+                    val key = g.promptIndex
+                    val open = key in openGroups.value
                     val toggleAll = {
-                        val set = g.items.toSet()
-                        expanded.value = if (allExpanded) expanded.value - set else expanded.value + set
+                        if (open) {
+                            openGroups.value = openGroups.value - key
+                            collapsedItems.value = emptySet()
+                        } else {
+                            openGroups.value = openGroups.value + key
+                        }
                     }
                     if (g.promptIndex >= 0) {
                         item(key = "prompt:${g.promptIndex}") {
                             MinimalUserBubble(
                                 text = acts[g.promptIndex].text,
                                 hasGroup = g.items.isNotEmpty(),
-                                allExpanded = allExpanded,
+                                allExpanded = open,
                                 onToggleGroup = toggleAll,
                                 modifier = Modifier.animateItemPlacement(),
                             )
                         }
                     } else if (g.items.isNotEmpty()) {
                         item(key = "earlier") {
-                            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Text("Earlier", fontSize = 12.sp, color = GlassMuted, modifier = Modifier.weight(1f))
-                                GlassTextButton(if (allExpanded) "Collapse all" else "Expand all", toggleAll)
+                                GlassTextButton(if (open) "Collapse all" else "Expand all", toggleAll, color = GlassAccent)
                             }
                         }
                     }
-                    items(g.items, key = { idx -> "act:$idx:${acts[idx].at}:${acts[idx].kind}:${acts[idx].tool}" }) { idx ->
-                        MinimalActivityRow(
-                            a = acts[idx],
-                            expanded = idx in expanded.value,
-                            onToggle = {
-                                expanded.value = if (idx in expanded.value) expanded.value - idx else expanded.value + idx
-                            },
-                            modifier = Modifier.animateItemPlacement(),
-                        )
+                    if (open) {
+                        itemsIndexed(g.items, key = { _, idx -> "act:$idx:${acts[idx].at}:${acts[idx].kind}:${acts[idx].tool}" }) { pos, idx ->
+                            MinimalActivityRow(
+                                a = acts[idx],
+                                expanded = idx !in collapsedItems.value,
+                                onToggle = {
+                                    collapsedItems.value = if (idx in collapsedItems.value) collapsedItems.value - idx else collapsedItems.value + idx
+                                },
+                                indexInGroup = pos,
+                                modifier = Modifier.animateItemPlacement(),
+                            )
+                        }
                     }
                 }
             }
@@ -259,7 +289,49 @@ fun MinimalSessionScreen(sessionId: String, live: Session?, repo: Repository, on
 }
 
 @Composable
+private fun PullDownNotch(
+    pull: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
+    scope: kotlinx.coroutines.CoroutineScope,
+    onBack: () -> Unit,
+    maxPull: Float = Float.MAX_VALUE,
+) {
+    val density = LocalDensity.current
+    val threshold = with(density) { 72.dp.toPx() }
+    Box(
+        Modifier
+            .padding(top = 2.dp)
+            .size(width = 120.dp, height = 48.dp)
+            .clickable(role = Role.Button, onClickLabel = "Back to sessions") { onBack() }
+            .pointerInput(Unit) {
+                detectVerticalDragGestures(
+                    onDragEnd = {
+                        scope.launch {
+                            if (pull.value > threshold) {
+                                onBack()
+                            } else {
+                                pull.animateTo(0f, springAnim(dampingRatio = 0.72f, stiffness = 520f))
+                            }
+                        }
+                    },
+                    onDragCancel = { scope.launch { pull.animateTo(0f, springAnim(dampingRatio = 0.8f, stiffness = 400f)) } },
+                ) { change, amount ->
+                    change.consume()
+                    scope.launch { pull.snapTo((pull.value + amount).coerceIn(0f, maxPull.coerceAtLeast(1f))) }
+                }
+            },
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        // plain grabber bar, top centre — no glass container
+        Box(
+            Modifier.padding(top = 10.dp).width(40.dp).height(5.dp)
+                .background(GlassText.copy(alpha = 0.42f), RoundedCornerShape(3.dp)),
+        )
+    }
+}
+
+@Composable
 private fun MinimalStatusDot(color: Color, pulse: Boolean, size: Int = 7) {
+    val reduced = rememberReducedMotion()
     val trans = rememberInfiniteTransition(label = "status")
     val alpha by trans.animateFloat(
         initialValue = 0.35f,
@@ -267,7 +339,7 @@ private fun MinimalStatusDot(color: Color, pulse: Boolean, size: Int = 7) {
         animationSpec = infiniteRepeatable(tween(1200), RepeatMode.Reverse),
         label = "pulse",
     )
-    Box(Modifier.size(size.dp).background(color.copy(alpha = if (pulse) alpha else 1f), CircleShape))
+    Box(Modifier.size(size.dp).background(color.copy(alpha = if (pulse && !reduced) alpha else 1f), CircleShape))
 }
 
 @Composable
@@ -275,10 +347,10 @@ private fun MinimalCard(strong: Boolean = false, content: @Composable ColumnScop
     GlassSurface(
         shape = RoundedCornerShape(22.dp),
         strong = strong,
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(CardPad),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(ItemGap), content = content)
     }
 }
 
@@ -333,12 +405,13 @@ private fun MinimalExpiry(expiresAt: String, now: Long) {
 
 @Composable
 private fun MinimalPendingCard(p: Pending, now: Long, onDecision: (String?, Map<String, String>?) -> Unit) {
+    val reduced = rememberReducedMotion()
     var visible by remember(p.id) { mutableStateOf(false) }
     LaunchedEffect(Unit) { visible = true }
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(260)) + slideInVertically(tween(260)) { it / 8 },
-        exit = fadeOut(tween(200)) + slideOutVertically(tween(200)) { it / 8 },
+        enter = if (reduced) fadeIn(tween(140)) else fadeIn(tween(260)) + slideInVertically(tween(260)) { it / 8 },
+        exit = if (reduced) fadeOut(tween(120)) else fadeOut(tween(200)) + slideOutVertically(tween(200)) { it / 8 },
     ) {
         if (p.kind == "permission") MinimalPermissionCard(p, now, onDecision)
         else MinimalQuestionCard(p, now, onDecision)
@@ -357,11 +430,11 @@ private fun MinimalPermissionCard(p: Pending, now: Long, onDecision: (String?, M
         if (pretty.isNotEmpty()) {
             Text(pretty.take(3000), fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = GlassText)
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             GlassButton("Approve", { onDecision("allow", null) }, style = GlassButtonStyle.Primary)
             GlassButton("Deny", { onDecision("deny", null) }, style = GlassButtonStyle.Danger)
-            MinimalExpiry(p.expiresAt, now)
         }
+        MinimalExpiry(p.expiresAt, now)
     }
 }
 
@@ -390,22 +463,29 @@ private fun MinimalQuestionCard(p: Pending, now: Long, onDecision: (String?, Map
                 colors = glassFieldColors(),
             )
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             GlassButton(
                 "Submit",
                 { onDecision(null, buildAnswers(p.questions, picks, other)) },
                 enabled = canSubmit(p.questions, picks, other),
                 style = GlassButtonStyle.Primary,
             )
-            MinimalExpiry(p.expiresAt, now)
         }
+        MinimalExpiry(p.expiresAt, now)
     }
 }
 
 @Composable
 private fun MinimalOptionRow(opt: Option, multi: Boolean, selected: Boolean, onToggle: (Boolean) -> Unit) {
+    val bg by animateColorAsState(
+        targetValue = if (selected) Color.White.copy(alpha = 0.10f) else Color.Transparent,
+        animationSpec = tween(160),
+        label = "optionBg",
+    )
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onToggle(selected) },
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(bg)
+            .clickable(role = if (multi) Role.Checkbox else Role.RadioButton) { onToggle(selected) }
+            .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (multi) Checkbox(checked = selected, onCheckedChange = null)
@@ -436,44 +516,69 @@ private fun MinimalUserBubble(text: String, hasGroup: Boolean, allExpanded: Bool
 }
 
 @Composable
-private fun MinimalActivityRow(a: Activity, expanded: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+private fun MinimalActivityRow(
+    a: Activity,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    indexInGroup: Int = 0,
+    modifier: Modifier = Modifier,
+) {
+    val reduced = rememberReducedMotion()
     val isMono = a.kind == "tool" || a.kind == "result"
     val labelColor = if (a.kind == "result" && a.error) GlassDanger else GlassMuted
-    GlassSurface(
-        shape = RoundedCornerShape(16.dp),
-        contentPadding = PaddingValues(12.dp),
-        onClick = onToggle,
-        modifier = modifier.fillMaxWidth(),
+    val chevron by animateFloatAsState(
+        targetValue = if (expanded) 90f else 0f,
+        animationSpec = if (reduced) snap() else spring(dampingRatio = 0.7f, stiffness = 520f),
+        label = "chevron",
+    )
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { shown = true }
+    val delay = if (reduced) 0 else minOf(indexInGroup * 28, 220)
+    // authored moment: a prompt's steps unfurl from the prompt bubble, one after another
+    AnimatedVisibility(
+        visible = shown,
+        enter = fadeIn(tween(if (reduced) 120 else 220)) +
+            expandVertically(
+                animationSpec = if (reduced) tween(0) else spring(dampingRatio = 0.8f, stiffness = 380f),
+                expandFrom = Alignment.Top,
+            ),
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(activityLabel(a), fontSize = 11.sp, color = labelColor, maxLines = 1)
-            Spacer(Modifier.width(12.dp))
-            if (!expanded) {
-                Text(
-                    activitySummary(a),
-                    fontSize = 12.sp,
-                    color = GlassMuted,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            } else Spacer(Modifier.weight(1f))
-            Spacer(Modifier.width(8.dp))
-            Text(if (expanded) "▾" else "▸", fontSize = 12.sp, color = GlassMuted)
-        }
-        AnimatedVisibility(
-            visible = expanded,
-            enter = fadeIn(tween(220)) + expandVertically(tween(220)),
-            exit = fadeOut(tween(180)) + shrinkVertically(tween(180)),
+        GlassSurface(
+            shape = RoundedCornerShape(16.dp),
+            contentPadding = PaddingValues(CardPad),
+            onClick = onToggle,
+            modifier = modifier.fillMaxWidth(),
         ) {
-            Text(
-                a.text.take(6000),
-                fontSize = 12.sp,
-                fontFamily = if (isMono) FontFamily.Monospace else FontFamily.Default,
-                fontStyle = if (a.kind == "thought") FontStyle.Italic else FontStyle.Normal,
-                color = GlassText,
-                modifier = Modifier.padding(top = 12.dp),
-            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(activityLabel(a), fontSize = 11.sp, color = labelColor, maxLines = 1)
+                Spacer(Modifier.width(12.dp))
+                if (!expanded) {
+                    Text(
+                        activitySummary(a),
+                        fontSize = 12.sp,
+                        color = GlassMuted,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                } else Spacer(Modifier.weight(1f))
+                Spacer(Modifier.width(8.dp))
+                Text("▸", fontSize = 12.sp, color = GlassMuted, modifier = Modifier.rotate(chevron))
+            }
+            AnimatedVisibility(
+                visible = expanded,
+                enter = if (reduced) fadeIn(tween(120)) else fadeIn(tween(220)) + expandVertically(tween(220)),
+                exit = if (reduced) fadeOut(tween(100)) else fadeOut(tween(180)) + shrinkVertically(tween(180)),
+            ) {
+                Text(
+                    a.text.take(6000),
+                    fontSize = 12.sp,
+                    fontFamily = if (isMono) FontFamily.Monospace else FontFamily.Default,
+                    fontStyle = if (a.kind == "thought") FontStyle.Italic else FontStyle.Normal,
+                    color = GlassText,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+            }
         }
     }
 }
@@ -492,7 +597,7 @@ private fun MinimalPromptBar(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(16.dp),
+            Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = Gutter, vertical = ItemGap),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (queue.isNotEmpty()) {
@@ -524,15 +629,21 @@ private fun MinimalPromptBar(
                 )
                 GlassButton("Send", onSend, enabled = draft.isNotBlank(), style = GlassButtonStyle.Primary)
             }
-            Text(
-                feedback?.first ?: "Sent turns run detached — your terminal won't mirror them.",
-                fontSize = 11.sp,
-                color = when {
-                    feedback == null -> GlassMuted
-                    feedback.second -> GlassDanger
-                    else -> GlassAccent
-                },
-            )
+            AnimatedContent(
+                targetState = feedback,
+                transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(120)) },
+                label = "feedback",
+            ) { fb ->
+                Text(
+                    fb?.first ?: "Sent turns run detached — your terminal won't mirror them.",
+                    fontSize = 11.sp,
+                    color = when {
+                        fb == null -> GlassMuted
+                        fb.second -> GlassDanger
+                        else -> GlassAccent
+                    },
+                )
+            }
         }
     }
 }

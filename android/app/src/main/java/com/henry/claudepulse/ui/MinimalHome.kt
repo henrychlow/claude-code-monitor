@@ -68,6 +68,7 @@ fun MinimalHomeScreen(
     onOpen: (String) -> Unit,
     onArchive: () -> Unit,
     onSettings: () -> Unit,
+    animateEntrance: Boolean = true,
 ) {
     val sessions = snapshot?.sessions.orEmpty()
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -82,28 +83,25 @@ fun MinimalHomeScreen(
         containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
-                windowInsets = WindowInsets(0, 0, 0, 0),
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, titleContentColor = GlassText),
-                title = {
-                    Column {
-                        Text("Sessions", fontWeight = FontWeight.SemiBold, fontSize = 22.sp, color = GlassText)
-                        ConnectionLine(connection)
-                    }
-                },
-                actions = {
-                    GlassTextButton("Archive", onArchive, color = GlassText.copy(alpha = 0.85f), fontSize = 13.sp)
-                    Spacer(Modifier.width(4.dp))
-                    GlassSurface(
-                        shape = CircleShape,
-                        contentPadding = PaddingValues(11.dp),
-                        onClick = onSettings,
-                        modifier = Modifier.padding(end = 10.dp).size(40.dp),
-                    ) {
-                        Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = GlassText, modifier = Modifier.size(18.dp))
-                    }
-                },
-            )
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Sessions", fontWeight = FontWeight.SemiBold, fontSize = 22.sp, color = GlassText)
+                    ConnectionLine(connection)
+                }
+                GlassTextButton("Archive", onArchive, color = GlassText.copy(alpha = 0.85f), fontSize = 13.sp)
+                Spacer(Modifier.width(6.dp))
+                GlassSurface(
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(15.dp),
+                    onClick = onSettings,
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = GlassText, modifier = Modifier.size(18.dp))
+                }
+            }
         },
     ) { pad ->
         if (snapshot != null && sessions.isEmpty()) {
@@ -119,11 +117,11 @@ fun MinimalHomeScreen(
         } else {
             LazyColumn(
                 Modifier.fillMaxSize().padding(pad),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(horizontal = Gutter, vertical = ItemGap),
+                verticalArrangement = Arrangement.spacedBy(ItemGap),
             ) {
                 itemsIndexed(sessions, key = { _, s -> s.id }) { idx, s ->
-                    MinimalSessionCard(s, idx, now, Modifier.animateItemPlacement()) { onOpen(s.id) }
+                    MinimalSessionCard(s, idx, now, animateEntrance, Modifier.animateItemPlacement()) { onOpen(s.id) }
                 }
             }
         }
@@ -149,6 +147,7 @@ private fun ConnectionLine(connection: String) {
 
 @Composable
 private fun PulsingDot(color: Color, pulse: Boolean, size: Int = 7) {
+    val reduced = rememberReducedMotion()
     val trans = rememberInfiniteTransition(label = "dot")
     val alpha by trans.animateFloat(
         initialValue = 0.35f,
@@ -156,28 +155,32 @@ private fun PulsingDot(color: Color, pulse: Boolean, size: Int = 7) {
         animationSpec = infiniteRepeatable(tween(1200), RepeatMode.Reverse),
         label = "pulse",
     )
-    Box(Modifier.size(size.dp).background(color.copy(alpha = if (pulse) alpha else 1f), CircleShape))
+    val eff = if (pulse && !reduced) alpha else 1f
+    Box(Modifier.size(size.dp).background(color.copy(alpha = eff), CircleShape))
 }
 
 @Composable
 private fun BreathingDot() {
+    val reduced = rememberReducedMotion()
     val trans = rememberInfiniteTransition(label = "empty")
     val a by trans.animateFloat(0.25f, 1f, infiniteRepeatable(tween(1600), RepeatMode.Reverse), label = "a")
-    Box(Modifier.size(10.dp).background(GlassAccent.copy(alpha = a), CircleShape))
+    Box(Modifier.size(10.dp).background(GlassAccent.copy(alpha = if (reduced) 0.8f else a), CircleShape))
 }
 
 @Composable
-private fun MinimalSessionCard(s: Session, index: Int, now: Long, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    var visible by remember { mutableStateOf(false) }
+private fun MinimalSessionCard(s: Session, index: Int, now: Long, animateEntrance: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val reduced = rememberReducedMotion()
+    var visible by remember { mutableStateOf(!animateEntrance) }
     LaunchedEffect(Unit) { visible = true }
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(280, delayMillis = index * 40)) +
-            slideInVertically(spring(stiffness = 300f, dampingRatio = 0.85f)) { it / 8 },
+        enter = if (reduced) fadeIn(tween(120)) else
+            fadeIn(tween(280, delayMillis = index * 40)) +
+                slideInVertically(spring(stiffness = 300f, dampingRatio = 0.85f)) { it / 8 },
     ) {
         GlassSurface(
             shape = RoundedCornerShape(22.dp),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(CardPad),
             onClick = onClick,
             modifier = modifier.fillMaxWidth().animateContentSize(),
         ) {

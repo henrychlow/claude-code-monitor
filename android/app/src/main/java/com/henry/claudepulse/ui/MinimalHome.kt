@@ -68,6 +68,7 @@ fun MinimalHomeScreen(
     onOpen: (String) -> Unit,
     onArchive: () -> Unit,
     onSettings: () -> Unit,
+    animateEntrance: Boolean = true,
 ) {
     val sessions = snapshot?.sessions.orEmpty()
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -120,7 +121,7 @@ fun MinimalHomeScreen(
                 verticalArrangement = Arrangement.spacedBy(ItemGap),
             ) {
                 itemsIndexed(sessions, key = { _, s -> s.id }) { idx, s ->
-                    MinimalSessionCard(s, idx, now, Modifier.animateItemPlacement()) { onOpen(s.id) }
+                    MinimalSessionCard(s, idx, now, animateEntrance, Modifier.animateItemPlacement()) { onOpen(s.id) }
                 }
             }
         }
@@ -167,9 +168,9 @@ private fun BreathingDot() {
 }
 
 @Composable
-private fun MinimalSessionCard(s: Session, index: Int, now: Long, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun MinimalSessionCard(s: Session, index: Int, now: Long, animateEntrance: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val reduced = rememberReducedMotion()
-    var visible by remember { mutableStateOf(false) }
+    var visible by remember { mutableStateOf(!animateEntrance) }
     LaunchedEffect(Unit) { visible = true }
     AnimatedVisibility(
         visible = visible,

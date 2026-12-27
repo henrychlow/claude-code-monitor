@@ -58,6 +58,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.layout.onSizeChanged
@@ -230,50 +232,18 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>) {
                     // of the home screen pinned to screen space (counter-translated), so it refracts while the sheet moves.
                     val sid = sheetId
                     if (sid != null) {
-                        val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+                        val shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp)
                         val density = LocalDensity.current
-                        val cornerPx = with(density) { 28.dp.toPx() }
-                        val edgePx = with(density) { 22.dp.toPx() }
-                        // border band (outer rounded-top rect minus inset rect) for edge lens refraction
-                        val edgeRing = remember(cornerPx, edgePx) {
-                            GenericShape { size, _ ->
-                                val outer = Path().apply {
-                                    addRoundRect(
-                                        RoundRect(
-                                            Rect(0f, 0f, size.width, size.height),
-                                            CornerRadius(cornerPx, cornerPx),
-                                            CornerRadius(cornerPx, cornerPx),
-                                            CornerRadius.Zero,
-                                            CornerRadius.Zero,
-                                        ),
-                                    )
-                                }
-                                val innerTop = maxOf(0f, cornerPx - edgePx)
-                                val inner = Path().apply {
-                                    addRoundRect(
-                                        RoundRect(
-                                            Rect(edgePx, edgePx, size.width - edgePx, size.height - edgePx),
-                                            CornerRadius(innerTop, innerTop),
-                                            CornerRadius(innerTop, innerTop),
-                                            CornerRadius.Zero,
-                                            CornerRadius.Zero,
-                                        ),
-                                    )
-                                }
-                                val ring = Path()
-                                ring.op(outer, inner, PathOperation.Difference)
-                                addPath(ring)
-                            }
-                        }
+                        val cornerPx = with(density) { 36.dp.toPx() }
                         Box(Modifier.fillMaxSize().graphicsLayer { translationY = sheetOffset.value + pull.value }.clip(shape)) {
-                            // main backdrop: blurred copy of home pinned to screen space so it refracts while the sheet moves
+                            // gently frosted backdrop: the home screen pinned to screen space, barely magnified, heavily blurred
                             Box(
                                 Modifier.matchParentSize().graphicsLayer {
                                     translationY = -(sheetOffset.value + pull.value)
-                                    val sc = if (reducedMotion) 1f else 1.03f
+                                    val sc = if (reducedMotion) 1f else 1.015f
                                     scaleX = sc
                                     scaleY = sc
-                                }.blur(26.dp, BlurredEdgeTreatment.Unbounded),
+                                }.blur(30.dp, BlurredEdgeTreatment.Unbounded),
                             ) {
                                 AuroraBackground(Modifier.matchParentSize())
                                 MinimalHomeScreen(
@@ -285,56 +255,49 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>) {
                                     animateEntrance = false,
                                 )
                             }
-                            // lighter frosted tint so the glass is visibly translucent (still dark enough for white text)
+                            // frosted midnight tint (55–66%) so text stays legible while the home glow shows through
                             Box(
                                 Modifier.matchParentSize().background(
-                                    Brush.verticalGradient(listOf(Color(0x800B101C), Color(0x9E0B101C))),
+                                    Brush.verticalGradient(listOf(Color(0x8C0B101C), Color(0xA80B101C))),
                                 ),
                             )
-                            // edge refraction: magnified + less-blurred backdrop in a 22dp band around the rounded edges
-                            Box(Modifier.matchParentSize().clip(edgeRing)) {
-                                Box(
-                                    Modifier.matchParentSize().graphicsLayer {
-                                        translationY = -(sheetOffset.value + pull.value)
-                                        scaleX = 1.16f
-                                        scaleY = 1.16f
-                                    }.blur(8.dp, BlurredEdgeTreatment.Unbounded),
-                                ) {
-                                    AuroraBackground(Modifier.matchParentSize())
-                                    MinimalHomeScreen(
-                                        snapshot = snapshot,
-                                        connection = connection,
-                                        onOpen = {},
-                                        onArchive = {},
-                                        onSettings = {},
-                                        animateEntrance = false,
+                            // flowing curved edge: layered soft inner glow clipped to the rounded sheet, no hard seam
+                            androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
+                                val w = size.width
+                                val h = size.height
+                                val r = CornerRadius(cornerPx, cornerPx)
+                                fun stroke(inset: Float, width: Float, alpha: Float) {
+                                    drawRoundRect(
+                                        color = Color.White.copy(alpha = alpha),
+                                        topLeft = Offset(inset, inset),
+                                        size = Size(w - inset * 2f, h - inset * 2f),
+                                        cornerRadius = CornerRadius(maxOf(0f, cornerPx - inset), maxOf(0f, cornerPx - inset)),
+                                        style = androidx.compose.ui.graphics.drawscope.Stroke(width),
                                     )
                                 }
-                                // lens sheen along the rim
-                                Box(
-                                    Modifier.matchParentSize().background(
-                                        Brush.verticalGradient(
-                                            listOf(
-                                                Color.White.copy(alpha = 0.22f),
-                                                Color.Transparent,
-                                                Color.Transparent,
-                                                Color.White.copy(alpha = 0.10f),
-                                            ),
-                                        ),
-                                    ),
-                                )
+                                stroke(1.dp.toPx(), 18.dp.toPx(), 0.045f)
+                                stroke(1.dp.toPx(), 11.dp.toPx(), 0.06f)
+                                stroke(1.dp.toPx(), 5.dp.toPx(), 0.10f)
+                                stroke(1.dp.toPx(), 1.4.dp.toPx(), 0.32f)
                             }
-                            // specular rim + top highlight of the glass sheet
+                            // specular rim + gentle top sheen
                             Box(
                                 Modifier.matchParentSize().border(
-                                    1.2.dp,
-                                    Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.08f))),
+                                    1.dp,
+                                    Brush.verticalGradient(
+                                        listOf(
+                                            Color.White.copy(alpha = 0.42f),
+                                            Color.White.copy(alpha = 0.10f),
+                                            Color.White.copy(alpha = 0.06f),
+                                            Color.White.copy(alpha = 0.14f),
+                                        ),
+                                    ),
                                     shape,
                                 ),
                             )
                             Box(
                                 Modifier.align(Alignment.TopCenter).fillMaxWidth().height(1.dp).background(
-                                    Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.6f), Color.Transparent)),
+                                    Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.5f), Color.Transparent)),
                                 ),
                             )
                             val live = snapshot?.sessions?.firstOrNull { it.id == sid }

@@ -7,7 +7,9 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.spring as springAnim
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -22,6 +24,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +35,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -65,6 +69,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
@@ -134,18 +141,21 @@ fun MinimalSessionScreen(sessionId: String, live: Session?, repo: Repository, on
     }
 
     val s = detail ?: live?.takeIf { it.id == sessionId }
+    // pull-down gesture: the notch drags the whole screen down toward home
+    val pull = remember { Animatable(0f) }
 
     Scaffold(
+        modifier = Modifier.fillMaxSize().graphicsLayer { translationY = pull.value },
         containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                GlassTextButton("Back", onBack, color = GlassText.copy(alpha = 0.85f), fontSize = 13.sp)
-                Spacer(Modifier.width(8.dp))
+            Column(Modifier.fillMaxWidth()) {
+                PullDownNotch(pull = pull, scope = scope, onBack = onBack)
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                 Column(Modifier.weight(1f)) {
                     Text(
                         s?.title?.ifBlank { sessionId.take(8) } ?: sessionId.take(8),
@@ -171,6 +181,7 @@ fun MinimalSessionScreen(sessionId: String, live: Session?, repo: Repository, on
                     MinimalStatusDot(tint, pulse = waiting)
                     Spacer(Modifier.width(8.dp))
                     Text(label, fontSize = 12.sp, color = tint)
+                }
                 }
             }
         },
@@ -268,6 +279,47 @@ fun MinimalSessionScreen(sessionId: String, live: Session?, repo: Repository, on
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PullDownNotch(pull: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>, scope: kotlinx.coroutines.CoroutineScope, onBack: () -> Unit) {
+    val density = LocalDensity.current
+    val threshold = with(density) { 72.dp.toPx() }
+    Box(
+        Modifier
+            .padding(top = 2.dp)
+            .size(width = 96.dp, height = 48.dp)
+            .clickable(role = Role.Button, onClickLabel = "Back to sessions") { onBack() }
+            .pointerInput(Unit) {
+                detectVerticalDragGestures(
+                    onDragEnd = {
+                        scope.launch {
+                            if (pull.value > threshold) {
+                                pull.snapTo(0f)
+                                onBack()
+                            } else {
+                                pull.animateTo(0f, springAnim(dampingRatio = 0.72f, stiffness = 520f))
+                            }
+                        }
+                    },
+                    onDragCancel = { scope.launch { pull.animateTo(0f, springAnim(dampingRatio = 0.8f, stiffness = 400f)) } },
+                ) { change, amount ->
+                    change.consume()
+                    scope.launch { pull.snapTo((pull.value + amount).coerceIn(0f, 600f)) }
+                }
+            },
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        // glass notch hanging from the top edge
+        GlassSurface(
+            shape = RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp),
+            strong = true,
+            contentPadding = PaddingValues(horizontal = 22.dp, vertical = 12.dp),
+            modifier = Modifier.wrapContentWidth(),
+        ) {
+            Box(Modifier.width(40.dp).height(5.dp).background(GlassMuted.copy(alpha = 0.85f), RoundedCornerShape(3.dp)))
         }
     }
 }

@@ -13,6 +13,7 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -37,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
@@ -115,10 +117,12 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>) {
                                 fadeIn(tween(150)) togetherWith fadeOut(tween(120))
                             } else {
                                 val enter: EnterTransition = when {
+                                    // wipe the session screen up over home, from the bottom edge to the top
                                     targetState.startsWith("session:") ->
-                                        fadeIn(tween(260)) +
-                                            slideInHorizontally(tween(400, easing = FastOutSlowInEasing)) { it / 3 } +
-                                            scaleIn(initialScale = 0.96f, animationSpec = tween(340, easing = FastOutSlowInEasing))
+                                        expandVertically(
+                                            animationSpec = tween(420, easing = FastOutSlowInEasing),
+                                            expandFrom = Alignment.Bottom,
+                                        ) + fadeIn(tween(200, delayMillis = 160))
                                     targetState == "settings" ->
                                         fadeIn(tween(260)) +
                                             slideInVertically(tween(400, easing = FastOutSlowInEasing)) { it / 4 } +
@@ -129,6 +133,9 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>) {
                                         fadeIn(tween(240)) + slideInVertically(tween(360, easing = FastOutSlowInEasing)) { -it / 12 }
                                 }
                                 val exit: ExitTransition = when {
+                                    // keep home visible beneath the wiping session screen until it covers it
+                                    targetState.startsWith("session:") ->
+                                        fadeOut(tween(180, delayMillis = 220))
                                     initialState.startsWith("session:") || initialState == "settings" || initialState == "archive" ->
                                         fadeOut(tween(180)) + scaleOut(targetScale = 0.97f, animationSpec = tween(260))
                                     else ->

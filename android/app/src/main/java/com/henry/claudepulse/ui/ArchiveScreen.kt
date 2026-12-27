@@ -51,30 +51,32 @@ fun ArchiveScreen(repo: Repository, onOpen: (String) -> Unit, onBack: () -> Unit
         containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
-                windowInsets = WindowInsets(0, 0, 0, 0),
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, titleContentColor = GlassText),
-                title = { Text("Archive", fontWeight = FontWeight.SemiBold, color = GlassText) },
-                navigationIcon = { GlassTextButton("Back", onBack, modifier = Modifier.padding(start = 6.dp), color = GlassText.copy(alpha = 0.85f), fontSize = 13.sp) },
-            )
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                GlassTextButton("Back", onBack, color = GlassText.copy(alpha = 0.85f), fontSize = 13.sp)
+                Spacer(Modifier.width(8.dp))
+                Text("Archive", fontWeight = FontWeight.SemiBold, fontSize = 20.sp, color = GlassText)
+            }
         },
     ) { pad ->
         when {
-            err != null -> Column(Modifier.padding(pad).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            err != null -> Column(Modifier.padding(pad).padding(horizontal = Gutter, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Failed: $err", color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
                 GlassButton(text = "Retry", style = GlassButtonStyle.Secondary, onClick = { items = null; err = null; attempt++ })
             }
-            items == null -> Text("Loading…", color = GlassMuted, modifier = Modifier.padding(pad).padding(16.dp))
-            items!!.isEmpty() -> Text("No archived sessions", color = GlassMuted, modifier = Modifier.padding(pad).padding(16.dp))
+            items == null -> Text("Loading…", color = GlassMuted, modifier = Modifier.padding(pad).padding(horizontal = Gutter, vertical = 16.dp))
+            items!!.isEmpty() -> Text("No archived sessions", color = GlassMuted, modifier = Modifier.padding(pad).padding(horizontal = Gutter, vertical = 16.dp))
             else -> LazyColumn(
                 Modifier.fillMaxSize().padding(pad).navigationBarsPadding(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(horizontal = Gutter, vertical = ItemGap),
+                verticalArrangement = Arrangement.spacedBy(ItemGap),
             ) {
                 items(items!!, key = { it.id }) { e ->
                     GlassSurface(
                         shape = RoundedCornerShape(18.dp),
-                        contentPadding = PaddingValues(14.dp),
+                        contentPadding = PaddingValues(CardPad),
                         onClick = { onOpen(e.id) },
                         modifier = Modifier.fillMaxWidth(),
                     ) {

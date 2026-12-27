@@ -82,28 +82,25 @@ fun MinimalHomeScreen(
         containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
-                windowInsets = WindowInsets(0, 0, 0, 0),
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, titleContentColor = GlassText),
-                title = {
-                    Column {
-                        Text("Sessions", fontWeight = FontWeight.SemiBold, fontSize = 22.sp, color = GlassText)
-                        ConnectionLine(connection)
-                    }
-                },
-                actions = {
-                    GlassTextButton("Archive", onArchive, color = GlassText.copy(alpha = 0.85f), fontSize = 13.sp)
-                    Spacer(Modifier.width(4.dp))
-                    GlassSurface(
-                        shape = CircleShape,
-                        contentPadding = PaddingValues(11.dp),
-                        onClick = onSettings,
-                        modifier = Modifier.padding(end = 10.dp).size(40.dp),
-                    ) {
-                        Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = GlassText, modifier = Modifier.size(18.dp))
-                    }
-                },
-            )
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Sessions", fontWeight = FontWeight.SemiBold, fontSize = 22.sp, color = GlassText)
+                    ConnectionLine(connection)
+                }
+                GlassTextButton("Archive", onArchive, color = GlassText.copy(alpha = 0.85f), fontSize = 13.sp)
+                Spacer(Modifier.width(6.dp))
+                GlassSurface(
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(11.dp),
+                    onClick = onSettings,
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = GlassText, modifier = Modifier.size(18.dp))
+                }
+            }
         },
     ) { pad ->
         if (snapshot != null && sessions.isEmpty()) {
@@ -119,8 +116,8 @@ fun MinimalHomeScreen(
         } else {
             LazyColumn(
                 Modifier.fillMaxSize().padding(pad),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(horizontal = Gutter, vertical = ItemGap),
+                verticalArrangement = Arrangement.spacedBy(ItemGap),
             ) {
                 itemsIndexed(sessions, key = { _, s -> s.id }) { idx, s ->
                     MinimalSessionCard(s, idx, now, Modifier.animateItemPlacement()) { onOpen(s.id) }
@@ -177,7 +174,7 @@ private fun MinimalSessionCard(s: Session, index: Int, now: Long, modifier: Modi
     ) {
         GlassSurface(
             shape = RoundedCornerShape(22.dp),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(CardPad),
             onClick = onClick,
             modifier = modifier.fillMaxWidth().animateContentSize(),
         ) {

@@ -57,6 +57,11 @@ val GlassDanger = Color(0xFFFF9C9C)
 val GlassText = Color(0xFFF1F4FA)
 val GlassMuted = Color(0xFF9AA6BD)
 
+// Layout grid: line 1 = screen gutter, line 2 = card content line (gutter + card padding), line 3 = trailing gutter
+val Gutter = 20.dp
+val CardPad = 16.dp
+val ItemGap = 12.dp
+
 /** Slow drifting aurora light behind every screen. */
 @Composable
 fun AuroraBackground(modifier: Modifier = Modifier) {

@@ -88,7 +88,9 @@ fun MinimalSessionScreen(sessionId: String, live: Session?, repo: Repository, on
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var draft by remember { mutableStateOf("") }
     var feedback by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
-    val expanded = remember(sessionId) { mutableStateOf(setOf<Int>()) }
+    // Prompt groups start collapsed: their thought/step rows only render after "Expand all" on that prompt.
+    val openGroups = remember(sessionId) { mutableStateOf(setOf<Int>()) }
+    val collapsedItems = remember(sessionId) { mutableStateOf(setOf<Int>()) }
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
 
@@ -130,43 +132,39 @@ fun MinimalSessionScreen(sessionId: String, live: Session?, repo: Repository, on
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            TopAppBar(
-                windowInsets = WindowInsets(0, 0, 0, 0),
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, titleContentColor = GlassText),
-                navigationIcon = {
-                    GlassTextButton("Back", onBack, color = GlassText.copy(alpha = 0.85f), fontSize = 13.sp)
-                },
-                title = {
-                    Column {
-                        Text(
-                            s?.title?.ifBlank { sessionId.take(8) } ?: sessionId.take(8),
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = GlassText,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            prettyPath(s?.cwd.orEmpty()),
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
-                            color = GlassMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                },
-                actions = {
-                    val waiting = s?.status == "waiting"
-                    val label = when (s?.status) { "working" -> "Working"; "waiting" -> "Needs you"; else -> "Idle" }
-                    val tint = when (s?.status) { "working" -> GlassAccent; "waiting" -> GlassDanger; else -> GlassMuted }
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 16.dp)) {
-                        MinimalStatusDot(tint, pulse = waiting)
-                        Spacer(Modifier.width(8.dp))
-                        Text(label, fontSize = 12.sp, color = tint)
-                    }
-                },
-            )
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                GlassTextButton("Back", onBack, color = GlassText.copy(alpha = 0.85f), fontSize = 13.sp)
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        s?.title?.ifBlank { sessionId.take(8) } ?: sessionId.take(8),
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = GlassText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        prettyPath(s?.cwd.orEmpty()),
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = GlassMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                val waiting = s?.status == "waiting"
+                val label = when (s?.status) { "working" -> "Working"; "waiting" -> "Needs you"; else -> "Idle" }
+                val tint = when (s?.status) { "working" -> GlassAccent; "waiting" -> GlassDanger; else -> GlassMuted }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    MinimalStatusDot(tint, pulse = waiting)
+                    Spacer(Modifier.width(8.dp))
+                    Text(label, fontSize = 12.sp, color = tint)
+                }
+            }
         },
         bottomBar = {
             MinimalPromptBar(
@@ -194,8 +192,8 @@ fun MinimalSessionScreen(sessionId: String, live: Session?, repo: Repository, on
         val acts = s.activity
         LazyColumn(
             Modifier.fillMaxSize().padding(pad),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(horizontal = Gutter, vertical = ItemGap),
+            verticalArrangement = Arrangement.spacedBy(ItemGap),
         ) {
             item(key = "info") { MinimalInfoRow(s, now) }
             item(key = "stats") { MinimalStats(s) }
@@ -219,38 +217,45 @@ fun MinimalSessionScreen(sessionId: String, live: Session?, repo: Repository, on
             } else {
                 val groups = promptGroups(acts)
                 for (g in groups) {
-                    val allExpanded = g.items.isNotEmpty() && g.items.all { it in expanded.value }
+                    val key = g.promptIndex
+                    val open = key in openGroups.value
                     val toggleAll = {
-                        val set = g.items.toSet()
-                        expanded.value = if (allExpanded) expanded.value - set else expanded.value + set
+                        if (open) {
+                            openGroups.value = openGroups.value - key
+                            collapsedItems.value = emptySet()
+                        } else {
+                            openGroups.value = openGroups.value + key
+                        }
                     }
                     if (g.promptIndex >= 0) {
                         item(key = "prompt:${g.promptIndex}") {
                             MinimalUserBubble(
                                 text = acts[g.promptIndex].text,
                                 hasGroup = g.items.isNotEmpty(),
-                                allExpanded = allExpanded,
+                                allExpanded = open,
                                 onToggleGroup = toggleAll,
                                 modifier = Modifier.animateItemPlacement(),
                             )
                         }
                     } else if (g.items.isNotEmpty()) {
                         item(key = "earlier") {
-                            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Text("Earlier", fontSize = 12.sp, color = GlassMuted, modifier = Modifier.weight(1f))
-                                GlassTextButton(if (allExpanded) "Collapse all" else "Expand all", toggleAll)
+                                GlassTextButton(if (open) "Collapse all" else "Expand all", toggleAll, color = GlassAccent)
                             }
                         }
                     }
-                    items(g.items, key = { idx -> "act:$idx:${acts[idx].at}:${acts[idx].kind}:${acts[idx].tool}" }) { idx ->
-                        MinimalActivityRow(
-                            a = acts[idx],
-                            expanded = idx in expanded.value,
-                            onToggle = {
-                                expanded.value = if (idx in expanded.value) expanded.value - idx else expanded.value + idx
-                            },
-                            modifier = Modifier.animateItemPlacement(),
-                        )
+                    if (open) {
+                        items(g.items, key = { idx -> "act:$idx:${acts[idx].at}:${acts[idx].kind}:${acts[idx].tool}" }) { idx ->
+                            MinimalActivityRow(
+                                a = acts[idx],
+                                expanded = idx !in collapsedItems.value,
+                                onToggle = {
+                                    collapsedItems.value = if (idx in collapsedItems.value) collapsedItems.value - idx else collapsedItems.value + idx
+                                },
+                                modifier = Modifier.animateItemPlacement(),
+                            )
+                        }
                     }
                 }
             }
@@ -441,7 +446,7 @@ private fun MinimalActivityRow(a: Activity, expanded: Boolean, onToggle: () -> U
     val labelColor = if (a.kind == "result" && a.error) GlassDanger else GlassMuted
     GlassSurface(
         shape = RoundedCornerShape(16.dp),
-        contentPadding = PaddingValues(12.dp),
+        contentPadding = PaddingValues(CardPad),
         onClick = onToggle,
         modifier = modifier.fillMaxWidth(),
     ) {
@@ -492,7 +497,7 @@ private fun MinimalPromptBar(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(16.dp),
+            Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = Gutter, vertical = ItemGap),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (queue.isNotEmpty()) {

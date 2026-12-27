@@ -103,6 +103,7 @@ fun MinimalSessionScreen(
     repo: Repository,
     onBack: () -> Unit,
     pull: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
+    maxPull: Float = Float.MAX_VALUE,
 ) {
     var detail by remember { mutableStateOf<Session?>(null) }
     var loadError by remember { mutableStateOf<String?>(null) }
@@ -155,7 +156,7 @@ fun MinimalSessionScreen(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                PullDownNotch(pull = pull, scope = scope, onBack = onBack)
+                PullDownNotch(pull = pull, scope = scope, onBack = onBack, maxPull = maxPull)
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -288,7 +289,12 @@ fun MinimalSessionScreen(
 }
 
 @Composable
-private fun PullDownNotch(pull: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>, scope: kotlinx.coroutines.CoroutineScope, onBack: () -> Unit) {
+private fun PullDownNotch(
+    pull: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
+    scope: kotlinx.coroutines.CoroutineScope,
+    onBack: () -> Unit,
+    maxPull: Float = Float.MAX_VALUE,
+) {
     val density = LocalDensity.current
     val threshold = with(density) { 72.dp.toPx() }
     Box(
@@ -310,7 +316,7 @@ private fun PullDownNotch(pull: Animatable<Float, androidx.compose.animation.cor
                     onDragCancel = { scope.launch { pull.animateTo(0f, springAnim(dampingRatio = 0.8f, stiffness = 400f)) } },
                 ) { change, amount ->
                     change.consume()
-                    scope.launch { pull.snapTo((pull.value + amount).coerceIn(0f, 600f)) }
+                    scope.launch { pull.snapTo((pull.value + amount).coerceIn(0f, maxPull.coerceAtLeast(1f))) }
                 }
             },
         contentAlignment = Alignment.TopCenter,

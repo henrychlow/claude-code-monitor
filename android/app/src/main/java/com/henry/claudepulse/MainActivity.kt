@@ -169,36 +169,22 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>) {
                             sheetId = null
                         }
                     }
-                    val sessionOpen = screen.startsWith("session:")
-                    val reveal by animateFloatAsState(
-                        targetValue = if (sessionOpen) 1f else 0f,
-                        animationSpec = tween(if (reducedMotion) 120 else 360, easing = FastOutSlowInEasing),
-                        label = "sessionReveal",
-                    )
                     val panel = when (screen) {
                         "settings" -> "settings"
                         "archive" -> "archive"
                         else -> ""
                     }
 
-                    // Base layer: home stays underneath a session sheet so pulling it down reveals it (iOS notification-centre style)
+                    // Base layer: the real home screen stays full-size and undimmed beneath the glass sheet,
+                    // so what is revealed by pulling down is exactly the same home screen seen through the glass
                     if (screen == "office" || sheetId != null) {
-                        Box(
-                            Modifier.fillMaxSize().graphicsLayer {
-                                val sc = 1f - 0.06f * reveal
-                                scaleX = sc
-                                scaleY = sc
-                                alpha = 1f - 0.55f * reveal
-                            },
-                        ) {
-                            MinimalHomeScreen(
-                                snapshot = snapshot,
-                                connection = connection,
-                                onOpen = { openSession(it) },
-                                onArchive = { screen = "archive" },
-                                onSettings = { screen = "settings" },
-                            )
-                        }
+                        MinimalHomeScreen(
+                            snapshot = snapshot,
+                            connection = connection,
+                            onOpen = { openSession(it) },
+                            onArchive = { screen = "archive" },
+                            onSettings = { screen = "settings" },
+                        )
                     }
 
                     // Settings / archive panels
@@ -352,7 +338,7 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>) {
                                 ),
                             )
                             val live = snapshot?.sessions?.firstOrNull { it.id == sid }
-                            MinimalSessionScreen(sessionId = sid, live = live, repo = repo, onBack = { screen = "office" }, pull = pull)
+                            MinimalSessionScreen(sessionId = sid, live = live, repo = repo, onBack = { screen = "office" }, pull = pull, maxPull = sheetHeightPx)
                         }
                     }
                 }

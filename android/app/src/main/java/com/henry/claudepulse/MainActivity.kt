@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
@@ -46,6 +47,7 @@ import com.henry.claudepulse.ui.AuroraBackground
 import com.henry.claudepulse.ui.MinimalHomeScreen
 import com.henry.claudepulse.ui.MinimalSessionScreen
 import com.henry.claudepulse.ui.MinimalTheme
+import com.henry.claudepulse.ui.rememberReducedMotion
 import com.henry.claudepulse.ui.SettingsScreen
 
 class MainActivity : ComponentActivity() {
@@ -97,7 +99,10 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>) {
         }
     }
 
+    BackHandler(enabled = screen != "office") { screen = "office" }
+
     MinimalTheme {
+        val reducedMotion = rememberReducedMotion()
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             AuroraBackground(Modifier.matchParentSize())
             // status-bar strip so the phone's menu bar never overlaps the app UI
@@ -106,27 +111,31 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>) {
                     AnimatedContent(
                         targetState = screen,
                         transitionSpec = {
-                            val enter: EnterTransition = when {
-                                targetState.startsWith("session:") ->
-                                    fadeIn(tween(260)) +
-                                        slideInHorizontally(tween(400, easing = FastOutSlowInEasing)) { it / 3 } +
-                                        scaleIn(initialScale = 0.96f, animationSpec = tween(340, easing = FastOutSlowInEasing))
-                                targetState == "settings" ->
-                                    fadeIn(tween(260)) +
-                                        slideInVertically(tween(400, easing = FastOutSlowInEasing)) { it / 4 } +
-                                        scaleIn(initialScale = 0.96f, animationSpec = tween(340, easing = FastOutSlowInEasing))
-                                targetState == "archive" ->
-                                    fadeIn(tween(240)) + slideInHorizontally(tween(360, easing = FastOutSlowInEasing)) { it / 5 }
-                                else ->
-                                    fadeIn(tween(240)) + slideInVertically(tween(360, easing = FastOutSlowInEasing)) { -it / 12 }
+                            if (reducedMotion) {
+                                fadeIn(tween(150)) togetherWith fadeOut(tween(120))
+                            } else {
+                                val enter: EnterTransition = when {
+                                    targetState.startsWith("session:") ->
+                                        fadeIn(tween(260)) +
+                                            slideInHorizontally(tween(400, easing = FastOutSlowInEasing)) { it / 3 } +
+                                            scaleIn(initialScale = 0.96f, animationSpec = tween(340, easing = FastOutSlowInEasing))
+                                    targetState == "settings" ->
+                                        fadeIn(tween(260)) +
+                                            slideInVertically(tween(400, easing = FastOutSlowInEasing)) { it / 4 } +
+                                            scaleIn(initialScale = 0.96f, animationSpec = tween(340, easing = FastOutSlowInEasing))
+                                    targetState == "archive" ->
+                                        fadeIn(tween(240)) + slideInHorizontally(tween(360, easing = FastOutSlowInEasing)) { it / 5 }
+                                    else ->
+                                        fadeIn(tween(240)) + slideInVertically(tween(360, easing = FastOutSlowInEasing)) { -it / 12 }
+                                }
+                                val exit: ExitTransition = when {
+                                    initialState.startsWith("session:") || initialState == "settings" || initialState == "archive" ->
+                                        fadeOut(tween(180)) + scaleOut(targetScale = 0.97f, animationSpec = tween(260))
+                                    else ->
+                                        fadeOut(tween(180)) + scaleOut(targetScale = 0.98f, animationSpec = tween(240))
+                                }
+                                enter togetherWith exit
                             }
-                            val exit: ExitTransition = when {
-                                initialState.startsWith("session:") || initialState == "settings" || initialState == "archive" ->
-                                    fadeOut(tween(180)) + scaleOut(targetScale = 0.97f, animationSpec = tween(260))
-                                else ->
-                                    fadeOut(tween(180)) + scaleOut(targetScale = 0.98f, animationSpec = tween(240))
-                            }
-                            enter togetherWith exit
                         },
                         label = "screenTransition",
                         modifier = Modifier.fillMaxSize(),

@@ -1,0 +1,339 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-27T02:58:55Z",
+  "title": "Design System: Claude Pulse",
+  "extensions": {
+    "colorMeta": {
+      "midnight-ink": {
+        "role": "neutral",
+        "displayName": "Midnight Ink",
+        "canonical": "#070A12",
+        "tonalRamp": [
+          "#05070D",
+          "#070A12",
+          "#0C1220",
+          "#141C30",
+          "#232D46",
+          "#3B4764",
+          "#5F6C88",
+          "#A7B0C4"
+        ]
+      },
+      "night-panel": {
+        "role": "neutral",
+        "displayName": "Night Panel",
+        "canonical": "#101522",
+        "tonalRamp": [
+          "#090C14",
+          "#101522",
+          "#161D2E",
+          "#1E283E",
+          "#2A3652",
+          "#3F4C6B",
+          "#62708F",
+          "#A9B2C6"
+        ]
+      },
+      "panel-raised": {
+        "role": "neutral",
+        "displayName": "Panel Raised",
+        "canonical": "#171D2C",
+        "tonalRamp": [
+          "#0C1019",
+          "#171D2C",
+          "#1F273A",
+          "#2A334A",
+          "#3A4560",
+          "#525F7D",
+          "#7C88A4",
+          "#B7BFD1"
+        ]
+      },
+      "signal-blue": {
+        "role": "primary",
+        "displayName": "Signal Blue",
+        "canonical": "#7FB3FF",
+        "tonalRamp": [
+          "#0B1B38",
+          "#12305F",
+          "#1F4A8C",
+          "#3669B8",
+          "#548FE0",
+          "#7FB3FF",
+          "#B3D2FF",
+          "#E4F0FF"
+        ]
+      },
+      "iris-haze": {
+        "role": "secondary",
+        "displayName": "Iris Haze",
+        "canonical": "#B69CFF",
+        "tonalRamp": [
+          "#170F33",
+          "#2B1A5C",
+          "#432B8A",
+          "#5C3EB8",
+          "#8062E0",
+          "#B69CFF",
+          "#D6C7FF",
+          "#F0EAFF"
+        ]
+      },
+      "aurora-mint": {
+        "role": "tertiary",
+        "displayName": "Aurora Mint",
+        "canonical": "#6EE7D8",
+        "tonalRamp": [
+          "#06312D",
+          "#0B5850",
+          "#118378",
+          "#1BB0A1",
+          "#38D4C4",
+          "#6EE7D8",
+          "#A8F3E9",
+          "#E0FBF7"
+        ]
+      },
+      "soft-coral": {
+        "role": "error",
+        "displayName": "Soft Coral",
+        "canonical": "#FF9C9C",
+        "tonalRamp": [
+          "#3A1111",
+          "#64201F",
+          "#943330",
+          "#C24A46",
+          "#E26C68",
+          "#FF9C9C",
+          "#FFC5C5",
+          "#FFEAEA"
+        ]
+      },
+      "moon-white": {
+        "role": "neutral",
+        "displayName": "Moon White",
+        "canonical": "#F1F4FA",
+        "tonalRamp": [
+          "#20242E",
+          "#3A4050",
+          "#5C6475",
+          "#868FA2",
+          "#B7C0D0",
+          "#D6DCE8",
+          "#F1F4FA",
+          "#FFFFFF"
+        ]
+      },
+      "slate-mist": {
+        "role": "neutral",
+        "displayName": "Slate Mist",
+        "canonical": "#9AA6BD",
+        "tonalRamp": [
+          "#161B24",
+          "#262E3B",
+          "#3B4657",
+          "#556178",
+          "#76839B",
+          "#9AA6BD",
+          "#C0C9D9",
+          "#E4E9F1"
+        ]
+      },
+      "glass-rim": {
+        "role": "neutral",
+        "displayName": "Glass Rim",
+        "canonical": "rgba(255,255,255,0.20)",
+        "tonalRamp": [
+          "rgba(255,255,255,0.05)",
+          "rgba(255,255,255,0.10)",
+          "rgba(255,255,255,0.16)",
+          "rgba(255,255,255,0.20)",
+          "rgba(255,255,255,0.30)",
+          "rgba(255,255,255,0.38)",
+          "rgba(255,255,255,0.50)",
+          "rgba(255,255,255,0.65)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Sessions screen title (22sp, 600)."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Screen headers and session title (20sp/18sp, 600)."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Card headings and session card titles (16sp, 600)."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Prompt bubbles, options, expanded thoughts (13sp, 400)."
+      },
+      "body-strong": {
+        "displayName": "Body Strong",
+        "purpose": "Stat values and emphasis (14sp, 600)."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Buttons, statuses, secondary actions (12sp, 500)."
+      },
+      "micro": {
+        "displayName": "Micro",
+        "purpose": "Paths, timestamps, expiry, feedback (11sp, 400)."
+      },
+      "code": {
+        "displayName": "Code",
+        "purpose": "Monospace for paths, commands, tool input and results (12sp)."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "ease-enter",
+        "value": "cubic-bezier(0.2, 0, 0, 1)",
+        "purpose": "Arrivals and reveals."
+      },
+      {
+        "name": "ease-exit",
+        "value": "cubic-bezier(0.4, 0, 1, 1)",
+        "purpose": "Exits, faster than entrances."
+      },
+      {
+        "name": "duration-quick",
+        "value": "140ms",
+        "purpose": "Immediate feedback."
+      },
+      {
+        "name": "duration-standard",
+        "value": "260ms",
+        "purpose": "Routine state changes."
+      },
+      {
+        "name": "duration-enter",
+        "value": "400ms",
+        "purpose": "Authored screen/staggered entrances."
+      },
+      {
+        "name": "spring-press",
+        "value": "damping 0.45-0.55, stiffness 620-750",
+        "purpose": "Button and card press feedback."
+      },
+      {
+        "name": "stagger-step",
+        "value": "28ms (cap 220ms)",
+        "purpose": "Steps unfurl per prompt on Expand all."
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Main confirming action (Approve, Submit, Send, Save, Enable monitoring).",
+      "html": "<button class=\"ds-btn-primary\">Send</button>",
+      "css": ".ds-btn-primary{min-height:48px;min-width:48px;padding:12px 18px;border-radius:18px;border:1px solid rgba(255,255,255,0.55);background:linear-gradient(135deg,#7FB3FF 0%,#B69CFF 88%);color:#08101F;font:600 13px/1.2 Roboto,sans-serif;cursor:pointer;transition:transform .18s cubic-bezier(0.2,0,0,1),filter .16s}.ds-btn-primary:hover{filter:brightness(1.06)}.ds-btn-primary:focus-visible{outline:2px solid #7FB3FF;outline-offset:2px}.ds-btn-primary:active{transform:scale(0.94)}.ds-btn-primary:disabled{opacity:.4;cursor:not-allowed;transform:none}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Neutral glass action (Test connection, Retry).",
+      "html": "<button class=\"ds-btn-secondary\">Test connection</button>",
+      "css": ".ds-btn-secondary{min-height:48px;padding:12px 18px;border-radius:18px;border:1px solid rgba(255,255,255,0.38);background:linear-gradient(180deg,rgba(255,255,255,0.12),rgba(255,255,255,0.05));color:#F1F4FA;font:600 13px/1.2 Roboto,sans-serif;cursor:pointer;transition:transform .18s cubic-bezier(0.2,0,0,1)}.ds-btn-secondary:hover{background:rgba(255,255,255,0.16)}.ds-btn-secondary:focus-visible{outline:2px solid #7FB3FF;outline-offset:2px}.ds-btn-secondary:active{transform:scale(0.94)}"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Destructive or blocking action (Deny, Disable monitoring).",
+      "html": "<button class=\"ds-btn-danger\">Deny</button>",
+      "css": ".ds-btn-danger{min-height:48px;padding:12px 18px;border-radius:18px;border:1px solid rgba(255,156,156,0.65);background:linear-gradient(180deg,rgba(255,156,156,0.22),rgba(255,156,156,0.08));color:#FF9C9C;font:600 13px/1.2 Roboto,sans-serif;cursor:pointer;transition:transform .18s cubic-bezier(0.2,0,0,1)}.ds-btn-danger:hover{background:rgba(255,156,156,0.24)}.ds-btn-danger:focus-visible{outline:2px solid #FF9C9C;outline-offset:2px}.ds-btn-danger:active{transform:scale(0.94)}"
+    },
+    {
+      "name": "Text Action",
+      "kind": "button",
+      "refersTo": "button-text",
+      "description": "Compact glass text action (Back, Expand all, Show/Hide, queue remove).",
+      "html": "<button class=\"ds-btn-text\">Expand all</button>",
+      "css": ".ds-btn-text{min-height:48px;min-width:48px;padding:8px 10px;border-radius:10px;border:none;background:transparent;color:#9AA6BD;font:500 12px/1.2 Roboto,sans-serif;cursor:pointer;transition:transform .16s cubic-bezier(0.2,0,0,1),background .16s}.ds-btn-text:hover{background:rgba(255,255,255,0.08);color:#F1F4FA}.ds-btn-text:focus-visible{outline:2px solid #7FB3FF;outline-offset:2px}.ds-btn-text:active{transform:scale(0.93)}"
+    },
+    {
+      "name": "Glass Card",
+      "kind": "card",
+      "refersTo": "card-glass",
+      "description": "Floating translucent panel for session cards, stats, pending actions and activity rows.",
+      "html": "<div class=\"ds-card\"><div class=\"ds-card-spec\"></div><div class=\"ds-card-body\">Session content</div></div>",
+      "css": ".ds-card{position:relative;border-radius:22px;border:1px solid transparent;background:linear-gradient(180deg,rgba(255,255,255,0.115),rgba(255,255,255,0.045)) padding-box,linear-gradient(135deg,rgba(255,255,255,0.36),rgba(255,255,255,0.06),rgba(255,255,255,0.05),rgba(255,255,255,0.16)) border-box;overflow:hidden}.ds-card-spec{height:1px;background:linear-gradient(90deg,transparent,rgba(255,255,255,0.38),transparent)}.ds-card-body{padding:16px;color:#F1F4FA;font:400 13px/1.4 Roboto,sans-serif}"
+    },
+    {
+      "name": "Glass Field",
+      "kind": "input",
+      "refersTo": "field-glass",
+      "description": "Outlined glass text input for server URL, token, Other answers and prompt draft.",
+      "html": "<input class=\"ds-field\" placeholder=\"Prompt Claude…\" />",
+      "css": ".ds-field{min-height:56px;box-sizing:border-box;width:100%;padding:14px;border-radius:16px;border:1px solid rgba(255,255,255,0.16);background:rgba(255,255,255,0.055);color:#F1F4FA;font:400 13px/1.4 Roboto,sans-serif;transition:border-color .16s,background .16s}.ds-field::placeholder{color:#9AA6BD}.ds-field:focus{outline:none;border-color:rgba(127,179,255,0.9);background:rgba(255,255,255,0.07)}"
+    },
+    {
+      "name": "Prompt Bubble",
+      "kind": "custom",
+      "refersTo": "prompt-bubble",
+      "description": "Right-aligned strong glass bubble showing the user's own prompt with its Expand all action.",
+      "html": "<div class=\"ds-bubble-wrap\"><span class=\"ds-you\">You</span><div class=\"ds-bubble\">Refactor the login flow</div></div>",
+      "css": ".ds-bubble-wrap{display:flex;flex-direction:column;align-items:flex-end}.ds-you{color:#9AA6BD;font:400 11px/1.2 Roboto,sans-serif;margin:0 4px 4px 0}.ds-bubble{border-radius:18px;padding:10px 14px;color:#F1F4FA;font:400 13px/1.4 Roboto,sans-serif;border:1px solid transparent;background:linear-gradient(180deg,rgba(255,255,255,0.17),rgba(255,255,255,0.07)) padding-box,linear-gradient(135deg,rgba(255,255,255,0.55),rgba(255,255,255,0.06),rgba(255,255,255,0.30)) border-box}"
+    },
+    {
+      "name": "Liquid Progress",
+      "kind": "custom",
+      "refersTo": "progress-liquid",
+      "description": "Animated context-fill bar with a moving white sheen.",
+      "html": "<div class=\"ds-progress\"><div class=\"ds-progress-fill\" style=\"width:37%\"></div></div>",
+      "css": ".ds-progress{height:6px;border-radius:999px;background:rgba(255,255,255,0.10);overflow:hidden}.ds-progress-fill{position:relative;height:100%;border-radius:999px;background:linear-gradient(90deg,#7FB3FF,#B69CFF);transition:width .4s cubic-bezier(0.2,0,0,1)}.ds-progress-fill::after{content:\"\";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,0.55),transparent);animation:ds-sheen 2.8s linear infinite}@keyframes ds-sheen{from{transform:translateX(-100%)}to{transform:translateX(400%)}}@media (prefers-reduced-motion:reduce){.ds-progress-fill::after{animation:none}}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Night Observatory",
+    "overview": "Claude Pulse is a quiet instrument you check at night, on the move, while your Mac keeps working. The interface is a stack of frosted glass panels floating over a slow aurora in deep midnight ink — calm, translucent, quietly alert. Depth comes from light catching glass edges, never from shadows: each panel has a translucent white fill gradient, a brighter top specular line, and a gradient rim border that brightens toward the lit corners.\n\nThe mood is calm and translucent. Signal Blue is the single accent for primary actions and working state, Iris Haze partners it in gradients, and Aurora Mint is reserved for live connectivity. Soft Coral is the only alarm colour: pending permission, \"needs you\", errors, deny. Everything else is moon-white text and slate-mist secondaries on dark glass.\n\nConfirmed anti-references: neon cyberpunk, cartoon or game-style UI, Material purple category defaults, and soft drop shadows.",
+    "keyCharacteristics": [
+      "Rim-lit translucent glass panels, zero drop shadows",
+      "Deep midnight base with a slow drifting blue/violet/teal aurora",
+      "One accent (Signal Blue), mint for live, coral for urgency only",
+      "Flat, typographic hierarchy with platform sans + monospace for paths, commands, results",
+      "Restrained motion: spring press feedback, staggered prompt reveal, fade-through navigation"
+    ],
+    "rules": [
+      {
+        "name": "The One Accent Rule",
+        "body": "Signal Blue (with Iris Haze only in gradients) is the only decorative colour; Aurora Mint is reserved for live/connected state and Soft Coral for urgency and errors — never decoration.",
+        "section": "colors"
+      },
+      {
+        "name": "The Glass Over Ink Rule",
+        "body": "Dark surfaces are `Midnight Ink` plus the aurora; panels are translucent white gradients (11.5% → 4.5%, strong 17% → 7%), never opaque fills.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "**Do** keep every glass surface rim-lit with the 1dp gradient border and top specular line, on the deep midnight + aurora backdrop.",
+      "**Do** align screens to the 20dp gutter, 16dp card content line and right gutter; keep 48dp minimum touch targets.",
+      "**Do** use only Signal Blue/Iris Haze for primary actions and working state, Aurora Mint for live, Soft Coral for errors/needs-you.",
+      "**Do** use monospace only for paths, commands, tool input and results.",
+      "**Do** honour system Remove animations with a static/fade alternative while keeping state feedback legible."
+    ],
+    "donts": [
+      "**Don't** add drop shadows, elevated Material surfaces, or opaque cards over the aurora.",
+      "**Don't** introduce neon cyberpunk palettes, cartoon/game characters, or Material purple defaults.",
+      "**Don't** use Aurora Mint or Soft Coral for decoration, or gradient text.",
+      "**Don't** show activity rows under a prompt before the user presses that prompt's Expand all.",
+      "**Don't** hardcode raw hex values in screens — use the Glass tokens/colour roles above."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "18146146316684e97a24d421f6127e18a26918636d8e5789cdf7fe5f6af2eae0"
+  }
+}

@@ -94,9 +94,9 @@ fun MinimalHomeScreen(
                 Spacer(Modifier.width(6.dp))
                 GlassSurface(
                     shape = CircleShape,
-                    contentPadding = PaddingValues(11.dp),
+                    contentPadding = PaddingValues(15.dp),
                     onClick = onSettings,
-                    modifier = Modifier.size(40.dp),
+                    modifier = Modifier.size(48.dp),
                 ) {
                     Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = GlassText, modifier = Modifier.size(18.dp))
                 }
@@ -146,6 +146,7 @@ private fun ConnectionLine(connection: String) {
 
 @Composable
 private fun PulsingDot(color: Color, pulse: Boolean, size: Int = 7) {
+    val reduced = rememberReducedMotion()
     val trans = rememberInfiniteTransition(label = "dot")
     val alpha by trans.animateFloat(
         initialValue = 0.35f,
@@ -153,24 +154,28 @@ private fun PulsingDot(color: Color, pulse: Boolean, size: Int = 7) {
         animationSpec = infiniteRepeatable(tween(1200), RepeatMode.Reverse),
         label = "pulse",
     )
-    Box(Modifier.size(size.dp).background(color.copy(alpha = if (pulse) alpha else 1f), CircleShape))
+    val eff = if (pulse && !reduced) alpha else 1f
+    Box(Modifier.size(size.dp).background(color.copy(alpha = eff), CircleShape))
 }
 
 @Composable
 private fun BreathingDot() {
+    val reduced = rememberReducedMotion()
     val trans = rememberInfiniteTransition(label = "empty")
     val a by trans.animateFloat(0.25f, 1f, infiniteRepeatable(tween(1600), RepeatMode.Reverse), label = "a")
-    Box(Modifier.size(10.dp).background(GlassAccent.copy(alpha = a), CircleShape))
+    Box(Modifier.size(10.dp).background(GlassAccent.copy(alpha = if (reduced) 0.8f else a), CircleShape))
 }
 
 @Composable
 private fun MinimalSessionCard(s: Session, index: Int, now: Long, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val reduced = rememberReducedMotion()
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { visible = true }
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(280, delayMillis = index * 40)) +
-            slideInVertically(spring(stiffness = 300f, dampingRatio = 0.85f)) { it / 8 },
+        enter = if (reduced) fadeIn(tween(120)) else
+            fadeIn(tween(280, delayMillis = index * 40)) +
+                slideInVertically(spring(stiffness = 300f, dampingRatio = 0.85f)) { it / 8 },
     ) {
         GlassSurface(
             shape = RoundedCornerShape(22.dp),

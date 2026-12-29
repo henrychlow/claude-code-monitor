@@ -3,6 +3,7 @@ package com.henry.claudepulse
 import android.content.Context
 
 class SettingsStore(context: Context) {
+    // App-private SharedPreferences; excluded from cloud backup and device transfer in manifest rules. Never log the token.
     private val prefs = context.getSharedPreferences("claude_pulse", Context.MODE_PRIVATE)
 
     var serverUrl: String
@@ -20,5 +21,14 @@ class SettingsStore(context: Context) {
 
 fun normalizeBaseUrl(input: String): String {
     val t = input.trim().trimEnd('/')
-    return if (t.startsWith("http://") || t.startsWith("https://")) t else "http://$t"
+    if (t.isEmpty()) return ""
+    val sep = t.indexOf("://")
+    if (sep > 0) {
+        val scheme = t.substring(0, sep).lowercase()
+        if (scheme == "http" || scheme == "https") {
+            return "$scheme://${t.substring(sep + 3)}"
+        }
+        return "http://$t"
+    }
+    return "http://$t"
 }

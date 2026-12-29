@@ -91,3 +91,32 @@ fun visiblePending(pending: List<Pending>): List<Pending> = pending.filter { p -
         else -> false
     }
 }
+
+private fun timestampMs(ts: String?): Long =
+    ts?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() } ?: 0L
+
+/**
+ * Reconcile the full fetched session detail with the fresher live snapshot:
+ * pending/queue/status always follow live, while activity/usage prefer live only when its lastActivity is newer.
+ */
+fun mergeSession(detail: Session?, live: Session?, sessionId: String): Session? {
+    val l = live?.takeIf { it.id == sessionId }
+    if (detail == null) return l
+    if (l == null) return detail
+    val liveNewer = timestampMs(l.lastActivity) > timestampMs(detail.lastActivity)
+    return detail.copy(
+        title = l.title.ifBlank { detail.title },
+        cwd = l.cwd.ifBlank { detail.cwd },
+        project = l.project.ifBlank { detail.project },
+        status = l.status,
+        waitingFor = l.waitingFor,
+        pending = l.pending,
+        queue = l.queue,
+        activity = if (liveNewer && l.activity.isNotEmpty()) l.activity else detail.activity,
+        usage = if (liveNewer) l.usage else detail.usage,
+        context = if (liveNewer) l.context else detail.context,
+        startedAt = detail.startedAt ?: l.startedAt,
+        turnStartedAt = l.turnStartedAt ?: detail.turnStartedAt,
+        lastActivity = if (liveNewer) l.lastActivity else detail.lastActivity,
+    )
+}

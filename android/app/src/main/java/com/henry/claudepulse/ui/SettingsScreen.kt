@@ -182,11 +182,11 @@ fun SettingsScreen(
     }
 
     fun enableMonitoring() {
-        if (!saveFields()) return
-        if (store.token.isBlank()) {
+        if (token.trim().isEmpty()) {
             setStatus("Enter a token before enabling monitoring.", "error")
             return
         }
+        if (!saveFields()) return
         val needsPermission = Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         if (needsPermission) {

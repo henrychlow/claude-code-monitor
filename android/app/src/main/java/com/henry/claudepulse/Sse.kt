@@ -18,7 +18,8 @@ class SseReader {
             line.startsWith("event:") -> event = line.removePrefix("event:").trim()
             line.startsWith("data:") -> {
                 if (data.isNotEmpty()) data.append('\n')
-                data.append(line.removePrefix("data:").trimStart())
+                // SSE spec: strip at most one optional space after the colon.
+                data.append(line.removePrefix("data:").removePrefix(" "))
             }
         }
         return null

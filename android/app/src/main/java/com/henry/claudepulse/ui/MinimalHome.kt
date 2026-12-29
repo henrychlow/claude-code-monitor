@@ -47,7 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -98,6 +98,7 @@ fun MinimalHomeScreen(
                                 color = GlassText,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.semantics { heading() },
                             )
                             ConnectionLine(connection, animated = animated, announce = interactive)
                         }
@@ -372,14 +373,6 @@ private fun MinimalSessionCard(
     } else {
         null
     }
-    val cardLabel = buildList {
-        add(title)
-        if (path.isNotBlank()) add(path)
-        add(statusLabel)
-        if (pendingCount > 0) add("$pendingCount pending")
-        add(usageLine)
-        contextLine?.let { add(it) }
-    }.joinToString(", ")
     val delayMs = if (reduced || !animated) 0 else minOf(index, GlassStaggerMaxSteps) * GlassStaggerStepMs
     val anchor = parseIso(s.turnStartedAt) ?: parseIso(s.lastActivity)
     val pillShape = RoundedCornerShape(10.dp)
@@ -397,9 +390,9 @@ private fun MinimalSessionCard(
             shape = RoundedCornerShape(22.dp),
             contentPadding = PaddingValues(CardPad),
             onClick = if (interactive) onClick else null,
+            onClickLabel = if (interactive) "Open session" else null,
             modifier = modifier
                 .fillMaxWidth()
-                .semantics { contentDescription = cardLabel }
                 .animateContentSize(
                     animationSpec = if (reduced || !animated) {
                         snap()

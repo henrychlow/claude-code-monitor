@@ -5,6 +5,7 @@ import com.henry.claudepulse.ui.activityKeys
 import com.henry.claudepulse.ui.activityLabel
 import com.henry.claudepulse.ui.activitySummary
 import com.henry.claudepulse.ui.groupEnd
+import com.henry.claudepulse.ui.previewText
 import com.henry.claudepulse.ui.prettyPath
 import com.henry.claudepulse.ui.promptGroups
 import org.junit.Assert.assertEquals
@@ -43,6 +44,49 @@ class ActivityTextTest {
         val shifted = activityKeys(acts.drop(1))
         assertEquals(keys[1], shifted[0])
         assertEquals(keys[2], shifted[1])
+    }
+
+    @Test
+    fun activityKeysSurviveStreamingGrowthAndDuplicateBlocks() {
+        fun a(kind: String, text: String, at: String = "t") = Activity(at = at, kind = kind, text = text)
+        val short = activityKeys(listOf(a("text", "hel")))
+        val grown = activityKeys(listOf(a("text", "hello streaming world")))
+        assertEquals(short, grown)
+
+        val dup1 = activityKeys(listOf(a("tool", "x", "t1"), a("tool", "x", "t1"), a("text", "y", "t2")))
+        assertEquals(3, dup1.toSet().size)
+        val dup2 = activityKeys(listOf(a("tool", "x", "t1"), a("tool", "x", "t1"), a("text", "y", "t2"), a("text", "y", "t2")))
+        assertEquals(dup1[0], dup2[0])
+        assertEquals(dup1[1], dup2[1])
+        assertEquals(dup1[2], dup2[2])
+
+        val tail = activityKeys(listOf(a("text", "later", "t3")))
+        assertEquals(activityKeys(listOf(a("text", "older", "t0"), a("text", "later", "t3")))[1], tail[0])
+    }
+
+    @Test
+    fun previewTextCapsPreviewAndExpandedText() {
+        val short = previewText("hello", expanded = false)
+        assertEquals("hello", short.text)
+        assertEquals(false, short.isTruncated)
+        assertEquals(false, short.canToggle)
+
+        val preview = previewText("x".repeat(3500), expanded = false)
+        assertEquals(3000, preview.shownChars)
+        assertEquals(3000, preview.text.length)
+        assertEquals(3500, preview.totalChars)
+        assertEquals(true, preview.isTruncated)
+        assertEquals(true, preview.canToggle)
+
+        val expanded = previewText("x".repeat(3500), expanded = true)
+        assertEquals(3500, expanded.shownChars)
+        assertEquals(false, expanded.isTruncated)
+        assertEquals(true, expanded.canToggle)
+
+        val capped = previewText("x".repeat(20_000), expanded = true)
+        assertEquals(12_000, capped.shownChars)
+        assertEquals(true, capped.isTruncated)
+        assertEquals(true, capped.canToggle)
     }
 
     @Test

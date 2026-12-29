@@ -1,12 +1,15 @@
 package com.henry.claudepulse
 
+import androidx.compose.runtime.Immutable
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 
+@Immutable
 @Serializable
 data class Snapshot(val sessions: List<Session> = emptyList())
 
+@Immutable
 @Serializable
 data class Session(
     val id: String = "",
@@ -25,6 +28,7 @@ data class Session(
     val queue: List<QueuedPrompt> = emptyList(),
 )
 
+@Immutable
 @Serializable
 data class Activity(
     val at: String = "",
@@ -34,12 +38,15 @@ data class Activity(
     val error: Boolean = false,
 )
 
+@Immutable
 @Serializable
 data class Usage(val input: Long = 0, val output: Long = 0, val cacheRead: Long = 0, val cacheWrite: Long = 0)
 
+@Immutable
 @Serializable
 data class ContextInfo(val tokens: Long = 0, val window: Long? = null)
 
+@Immutable
 @Serializable
 data class Pending(
     val id: String = "",
@@ -52,6 +59,7 @@ data class Pending(
     val expiresAt: String = "",
 )
 
+@Immutable
 @Serializable
 data class Question(
     val question: String = "",
@@ -60,12 +68,15 @@ data class Question(
     val multiSelect: Boolean = false,
 )
 
+@Immutable
 @Serializable
 data class Option(val label: String = "", val description: String = "")
 
+@Immutable
 @Serializable
 data class QueuedPrompt(val id: String = "", val text: String = "", val createdAt: String = "")
 
+@Immutable
 @Serializable
 data class ArchiveEntry(
     val id: String = "",
@@ -75,6 +86,7 @@ data class ArchiveEntry(
     val lastActivity: String? = null,
 )
 
+@Immutable
 @Serializable
 data class ArchiveResponse(val sessions: List<ArchiveEntry> = emptyList())
 

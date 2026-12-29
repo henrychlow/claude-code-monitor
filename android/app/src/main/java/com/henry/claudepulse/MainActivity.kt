@@ -23,6 +23,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,18 +31,22 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -55,11 +60,14 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.henry.claudepulse.ui.ArchiveScreen
 import com.henry.claudepulse.ui.AuroraBackground
 import com.henry.claudepulse.ui.GlassAccent
@@ -76,6 +84,7 @@ import com.henry.claudepulse.ui.GlassSheetTintTop
 import com.henry.claudepulse.ui.GlassStandardMs
 import com.henry.claudepulse.ui.GlassTeal
 import com.henry.claudepulse.ui.GlassWarm
+import com.henry.claudepulse.ui.LocalReducedMotion
 import com.henry.claudepulse.ui.MinimalHomeScreen
 import com.henry.claudepulse.ui.MinimalSessionScreen
 import com.henry.claudepulse.ui.MinimalTheme
@@ -83,7 +92,7 @@ import com.henry.claudepulse.ui.SettingsScreen
 import com.henry.claudepulse.ui.SheetCorner
 import com.henry.claudepulse.ui.edgeRefraction
 import com.henry.claudepulse.ui.frostedBackdropBlur
-import com.henry.claudepulse.ui.rememberReducedMotion
+import com.henry.claudepulse.ui.rememberSystemReducedMotion
 import kotlinx.coroutines.launch
 
 private const val TAG = "ClaudePulse"
@@ -135,9 +144,9 @@ class MainActivity : ComponentActivity() {
 fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>, actions: ActionViewModel) {
     val context = LocalContext.current
     val repo = actions.repository
-    val snapshot by repo.snapshot.collectAsState()
-    val connection by repo.connection.collectAsState()
-    val monitoring by MonitorService.running.collectAsState()
+    val snapshot by repo.snapshot.collectAsStateWithLifecycle()
+    val connection by repo.connection.collectAsStateWithLifecycle()
+    val monitoring by MonitorService.running.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var screen by rememberSaveable { mutableStateOf("office") }
     var sheetOrigin by rememberSaveable { mutableStateOf("office") }
@@ -164,7 +173,7 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>, act
         }
     }
 
-    val reducedMotion = rememberReducedMotion()
+    val reducedMotion = rememberSystemReducedMotion()
     val sheetOffset = remember { Animatable(0f) }
     val pull = remember { Animatable(0f) }
     // Plain holder: resize/IME frames must not recompose the whole tree or restart sheet animation.
@@ -208,7 +217,34 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>, act
         screen = if (screen.startsWith("session:")) sheetOrigin.ifBlank { "office" } else "office"
     }
 
-    MinimalTheme {
+    // Stable callbacks so a covered/frozen home tree can skip recomposition during SSE updates.
+    val openSessionState = rememberUpdatedState<(String, String) -> Unit> { id, origin -> openSession(id, origin) }
+    val openFromHome = remember { { id: String -> openSessionState.value(id, "office") } }
+    val openFromArchive = remember { { id: String -> openSessionState.value(id, "archive") } }
+    val goArchive = remember { { screen = "archive" } }
+    val goSettings = remember { { screen = "settings" } }
+    val goOffice = remember { { screen = "office" } }
+    val sheetOriginState = rememberUpdatedState(sheetOrigin)
+    val closeSession = remember { { screen = sheetOriginState.value.ifBlank { "office" } } }
+    val noopString = remember { { _: String -> } }
+    val noopUnit = remember { {} }
+    // Freeze the backdrop/base home at sheet-open; ignore live SSE updates while covered.
+    val sheetSnapshot = remember(sheetId, snapshot == null) { snapshot }
+    val sheetConnection = remember(sheetId) { connection }
+    val homeFocusRequester = remember { FocusRequester() }
+    var hadOpenSheet by remember { mutableStateOf(false) }
+    LaunchedEffect(sheetId) {
+        if (sheetId != null) {
+            hadOpenSheet = true
+        } else if (hadOpenSheet) {
+            hadOpenSheet = false
+            withFrameNanos { }
+            runCatching { homeFocusRequester.requestFocus() }
+        }
+    }
+
+    CompositionLocalProvider(LocalReducedMotion provides reducedMotion) {
+        MinimalTheme {
         Box(Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.background)) {
             AuroraBackground(Modifier.matchParentSize(), animated = sheetId == null)
             // status-bar strip so the phone's menu bar never overlaps the app UI
@@ -258,15 +294,22 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>, act
                         val covered = sheetId != null
                         Box(
                             Modifier.matchParentSize().then(
-                                if (covered) Modifier.clearAndSetSemantics {} else Modifier,
+                                if (covered) {
+                                    Modifier.clearAndSetSemantics {}
+                                } else {
+                                    Modifier
+                                        .focusRequester(homeFocusRequester)
+                                        .focusable()
+                                        .semantics { paneTitle = "Sessions" }
+                                },
                             ),
                         ) {
                             MinimalHomeScreen(
-                                snapshot = snapshot,
-                                connection = connection,
-                                onOpen = { openSession(it, "office") },
-                                onArchive = { screen = "archive" },
-                                onSettings = { screen = "settings" },
+                                snapshot = if (covered) sheetSnapshot else snapshot,
+                                connection = if (covered) sheetConnection else connection,
+                                onOpen = openFromHome,
+                                onArchive = goArchive,
+                                onSettings = goSettings,
                                 animateEntrance = !covered,
                                 animated = !covered,
                                 interactive = !covered,
@@ -317,8 +360,8 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>, act
                             "archive" -> ArchiveScreen(
                                 repo = repo,
                                 actions = actions,
-                                onOpen = { openSession(it, "archive") },
-                                onBack = { screen = "office" },
+                                onOpen = openFromArchive,
+                                onBack = goOffice,
                             )
                             "settings" -> SettingsScreen(
                                 store = store,
@@ -327,7 +370,7 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>, act
                                 onStop = {
                                     context.stopService(Intent(context, MonitorService::class.java))
                                 },
-                                onBack = { screen = "office" },
+                                onBack = goOffice,
                                 onSaved = { configVersion += 1 },
                             )
                         }
@@ -356,11 +399,11 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>, act
                             ) {
                                 AuroraBackground(Modifier.matchParentSize(), animated = false)
                                 MinimalHomeScreen(
-                                    snapshot = snapshot,
-                                    connection = connection,
-                                    onOpen = {},
-                                    onArchive = {},
-                                    onSettings = {},
+                                    snapshot = sheetSnapshot,
+                                    connection = sheetConnection,
+                                    onOpen = noopString,
+                                    onArchive = noopUnit,
+                                    onSettings = noopUnit,
                                     animateEntrance = false,
                                     animated = false,
                                     interactive = false,
@@ -446,7 +489,7 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>, act
                                 repo = repo,
                                 actions = actions,
                                 connection = connection,
-                                onBack = { screen = sheetOrigin.ifBlank { "office" } },
+                                onBack = closeSession,
                                 pull = pull,
                                 maxPull = sheetHeight[0],
                             )
@@ -454,6 +497,7 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>, act
                     }
                 }
             }
+        }
         }
     }
 }

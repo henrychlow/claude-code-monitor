@@ -32,7 +32,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -114,6 +114,7 @@ fun ArchiveScreen(repo: Repository, actions: ActionViewModel, onOpen: (String) -
                             color = GlassText,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.semantics { heading() },
                         )
                     }
                 }
@@ -188,12 +189,12 @@ private fun ArchiveRow(entry: ArchiveEntry, onOpen: () -> Unit) {
     val title = entry.title.ifBlank { entry.id.take(8) }
     val path = prettyPath(entry.cwd).ifBlank { entry.project }
     val date = formatArchiveDate(entry.lastActivity)
-    val cardLabel = listOfNotNull(title, path.ifBlank { null }, date.ifBlank { null }, "Idle").joinToString(", ")
     GlassSurface(
         shape = RoundedCornerShape(22.dp),
         contentPadding = PaddingValues(CardPad),
         onClick = onOpen,
-        modifier = Modifier.fillMaxWidth().semantics { contentDescription = cardLabel },
+        onClickLabel = "Open session",
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {

@@ -1,10 +1,35 @@
 import { randomUUID } from "node:crypto";
-import { chmodSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  closeSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname } from "node:path";
+import { isValidSessionId } from "./ids.mjs";
+
+function validItem(item) {
+  return (
+    item &&
+    typeof item === "object" &&
+    !Array.isArray(item) &&
+    typeof item.id === "string" &&
+    item.id.length > 0 &&
+    typeof item.text === "string" &&
+    item.text.trim().length > 0 &&
+    typeof item.createdAt === "string"
+  );
+}
 
 export class PromptQueue {
-  constructor({ file = null } = {}) {
+  constructor({ file = null, maxLength = 50 } = {}) {
     this.file = file;
+    this.maxLength = Number.isInteger(maxLength) && maxLength > 0 ? maxLength : 50;
     this.queues = new Map();
     if (file) {
       try {
@@ -14,7 +39,12 @@ export class PromptQueue {
         const data = JSON.parse(readFileSync(file, "utf8"));
         if (data && typeof data === "object" && !Array.isArray(data)) {
           for (const [k, v] of Object.entries(data)) {
-            if (Array.isArray(v) && v.length) this.queues.set(k, v);
+            if (!isValidSessionId(k) || !Array.isArray(v)) continue;
+            const items = v
+              .filter(validItem)
+              .slice(0, this.maxLength)
+              .map((it) => ({ id: it.id, text: it.text, createdAt: it.createdAt }));
+            if (items.length) this.queues.set(k, items);
           }
         }
       } catch {}
@@ -24,13 +54,28 @@ export class PromptQueue {
   save() {
     if (!this.file) return;
     mkdirSync(dirname(this.file), { recursive: true, mode: 0o700 });
-    const tmp = this.file + ".tmp";
+    const tmp = `${this.file}.${process.pid}.${randomUUID()}.tmp`;
+    let fd;
     try {
-      writeFileSync(tmp, JSON.stringify(Object.fromEntries(this.queues)), { mode: 0o600 });
+      fd = openSync(tmp, "w", 0o600);
+      writeFileSync(fd, JSON.stringify(Object.fromEntries(this.queues)));
+      fsyncSync(fd);
+      closeSync(fd);
+      fd = undefined;
       chmodSync(tmp, 0o600);
       renameSync(tmp, this.file);
       chmodSync(this.file, 0o600);
+      try {
+        const dfd = openSync(dirname(this.file), "r");
+        fsyncSync(dfd);
+        closeSync(dfd);
+      } catch {}
     } catch (e) {
+      if (fd !== undefined) {
+        try {
+          closeSync(fd);
+        } catch {}
+      }
       try {
         unlinkSync(tmp);
       } catch {}
@@ -52,8 +97,14 @@ export class PromptQueue {
   }
 
   enqueue(sessionId, text) {
+    const current = this.queues.get(sessionId) ?? [];
+    if (current.length >= this.maxLength) {
+      const err = new Error(`queue full (max ${this.maxLength})`);
+      err.code = "QUEUE_FULL";
+      throw err;
+    }
     const item = { id: randomUUID(), text, createdAt: new Date().toISOString() };
-    const next = [...(this.queues.get(sessionId) ?? []), item];
+    const next = [...current, item];
     this._replaceList(sessionId, next);
     return item;
   }
@@ -79,9 +130,10 @@ export class PromptQueue {
   }
 
   requeueFront(sessionId, item) {
-    if (!item) return false;
+    if (!validItem(item)) return false;
     const list = this.queues.get(sessionId) ?? [];
     if (list.some((x) => x.id === item.id)) return true;
+    if (list.length >= this.maxLength) return false;
     this._replaceList(sessionId, [item, ...list]);
     return true;
   }

@@ -2,6 +2,7 @@
 const s = (v) => (typeof v === "string" ? v : "");
 const num = (v) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : 0);
 const MAX_TOKENS = Number.MAX_SAFE_INTEGER;
+const MAX_ACTIVITY_TEXT = 2000;
 const addNum = (total, value) => {
   const sum = total + num(value);
   return Number.isFinite(sum) ? Math.min(sum, MAX_TOKENS) : MAX_TOKENS;
@@ -117,9 +118,9 @@ export function summarizeTranscript(jsonlText, { maxActivity = 200 } = {}) {
         }
         if (!wantActivity) continue;
         if (b?.type === "text" && s(b.text).trim()) {
-          activity.push({ at: ts, kind: "text", text: s(b.text) });
+          activity.push({ at: ts, kind: "text", text: s(b.text).slice(0, MAX_ACTIVITY_TEXT) });
         } else if (b?.type === "thinking" && s(b.thinking).trim()) {
-          activity.push({ at: ts, kind: "thought", text: s(b.thinking) });
+          activity.push({ at: ts, kind: "thought", text: s(b.thinking).slice(0, MAX_ACTIVITY_TEXT) });
         } else if (b?.type === "tool_use") {
           activity.push({
             at: ts,

@@ -17,16 +17,21 @@ export async function listAgents({ run = defaultRun, claudeBin = CLAUDE_BIN } = 
   try {
     const list = JSON.parse(await run(claudeBin, ["agents", "--json"], { timeout: 5000 }));
     if (!Array.isArray(list)) return null;
-    return list.map((a) => ({
-      sessionId: a.sessionId,
-      pid: a.pid,
-      cwd: a.cwd,
-      status: a.status,
-      waitingFor: a.waitingFor ?? null,
-      kind: a.kind,
-      name: a.name,
-      startedAt: a.startedAt,
-    }));
+    const out = [];
+    for (const a of list) {
+      if (!a || typeof a !== "object" || Array.isArray(a) || !isValidSessionId(a.sessionId)) continue;
+      out.push({
+        sessionId: a.sessionId,
+        pid: a.pid,
+        cwd: typeof a.cwd === "string" ? a.cwd : undefined,
+        status: typeof a.status === "string" ? a.status : "idle",
+        waitingFor: typeof a.waitingFor === "string" ? a.waitingFor : null,
+        kind: typeof a.kind === "string" ? a.kind : undefined,
+        name: typeof a.name === "string" ? a.name : undefined,
+        startedAt: typeof a.startedAt === "number" && Number.isFinite(a.startedAt) ? a.startedAt : undefined,
+      });
+    }
+    return out;
   } catch {
     return null;
   }

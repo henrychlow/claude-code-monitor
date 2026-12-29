@@ -60,6 +60,19 @@ test("custom-title record drives the session name", () => {
   assert.equal(summarizeTranscript(text).customTitle, null);
 });
 
+test("assistant text and thinking activity are clipped to 2000 chars", () => {
+  const long = "x".repeat(2500);
+  const lines = [
+    { type: "assistant", timestamp: "2026-12-25T10:00:00Z", message: { id: "a1", content: [{ type: "text", text: long }, { type: "thinking", thinking: long }] } },
+  ]
+    .map((l) => JSON.stringify(l))
+    .join("\n");
+  const s = summarizeTranscript(lines);
+  assert.equal(s.activity.length, 2);
+  assert.equal(s.activity[0].text.length, 2000);
+  assert.equal(s.activity[1].text.length, 2000);
+});
+
 test("corrupt transcript lines never throw and non-numeric values stay sane", () => {
   const bad = [
     "not json",

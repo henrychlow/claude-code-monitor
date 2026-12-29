@@ -1,10 +1,23 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync, chmodSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync, chmodSync, mkdirSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DONE_MARKER, buildCommandScript, formatStreamLine, openTurnWindow } from "../src/turnlog.mjs";
+import { DONE_MARKER, buildCommandScript, formatStreamLine, makeDoneMarker, openTurnWindow, pruneTurnFiles } from "../src/turnlog.mjs";
 import { spawnResume, isPhoneTurn, killPhoneTurns } from "../src/resume.mjs";
+
+const TAIL_TURN = new URL("../src/tail-turn.mjs", import.meta.url).pathname;
+
+async function waitFor(fn, ms = 2000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    const v = fn();
+    if (v) return v;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  throw new Error("waitFor timeout");
+}
 
 test("formatStreamLine turns events into readable lines", () => {
   assert.equal(formatStreamLine("not json"), null);
@@ -33,7 +46,7 @@ test("command script quotes paths and openTurnWindow writes an owner-only .comma
   assert.equal(cmd, join(dir, "turn.command"));
   assert.equal(opened, cmd);
   assert.match(readFileSync(cmd, "utf8"), /\/t\.mjs/);
-  assert.equal(statSync(cmd).mode & 0o777, 0o600);
+  assert.equal(statSync(cmd).mode & 0o777, 0o700);
 });
 
 test("spawnResume streams readable log, opens window, and writes done marker", async () => {
@@ -68,9 +81,11 @@ test("spawnResume streams readable log, opens window, and writes done marker", a
   assert.match(log, /Claude: hello there/);
   assert.match(log, /— result \(1\.2s, 1 turns\)/);
   assert.ok(log.includes(DONE_MARKER));
+  assert.match(log, /--- turn complete --- [0-9a-f-]+ \(exit 0\)/);
   assert.equal(readdirSync(join(stateDir, "turns")).length, 1);
   assert.equal(statSync(opened[0].logPath).mode & 0o777, 0o600);
   assert.equal(statSync(join(stateDir, "turns")).mode & 0o777, 0o700);
+  assert.equal(opened[0].doneMarker.startsWith(DONE_MARKER), true);
 });
 
 test("spawnResume does not open a window when showTerminal is false", async () => {
@@ -182,6 +197,74 @@ test("spawnResume times out a hung turn and clears phone turn", async () => {
   });
   assert.deepEqual(exits, [124]);
   assert.equal(isPhoneTurn("sess-timeout"), false);
+});
+
+test("done markers are unique per turn", () => {
+  const a = makeDoneMarker();
+  const b = makeDoneMarker();
+  assert.notEqual(a, b);
+  assert.ok(a.startsWith(DONE_MARKER));
+});
+
+test("spawnResume flushes a final partial stream line on close", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "co-res-partial-"));
+  const bin = join(dir, "partial.sh");
+  writeFileSync(bin, `#!/bin/sh\ncat > /dev/null\nprintf '%s' '{"type":"assistant","message":{"content":[{"type":"text","text":"partial tail"}]}}'\n`);
+  chmodSync(bin, 0o755);
+  let logPath;
+  await new Promise((resolve) => {
+    spawnResume({
+      sessionId: "sess-partial",
+      cwd: dir,
+      mode: "default",
+      text: "x",
+      claudeBin: bin,
+      stateDir: join(dir, "state"),
+      showTerminal: true,
+      openWindow: (o) => (logPath = o.logPath),
+      onExit: () => resolve(),
+    });
+  });
+  assert.match(readFileSync(logPath, "utf8"), /Claude: partial tail/);
+});
+
+test("pruneTurnFiles removes only old own logs/commands", () => {
+  const dir = mkdtempSync(join(tmpdir(), "co-prune-"));
+  const old = Date.now() / 1000 - 10 * 24 * 60 * 60;
+  for (const name of ["sess-1-123.log", "sess-1-123.command", "recent-2-456.log"]) {
+    writeFileSync(join(dir, name), "x");
+  }
+  writeFileSync(join(dir, "keep.txt"), "keep");
+  utimesSync(join(dir, "sess-1-123.log"), old, old);
+  utimesSync(join(dir, "sess-1-123.command"), old, old);
+  assert.equal(pruneTurnFiles(dir, { maxAgeMs: 7 * 24 * 60 * 60_000 }), 2);
+  assert.deepEqual(readdirSync(dir).sort(), ["keep.txt", "recent-2-456.log"]);
+});
+
+test("tail-turn reads appended chunks, handles truncation and exits on unique marker", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "co-tail-"));
+  const logPath = join(dir, "turn.log");
+  const marker = makeDoneMarker();
+  writeFileSync(logPath, "hello\n");
+  const child = spawn(process.execPath, [TAIL_TURN, logPath, marker], { stdio: ["ignore", "pipe", "pipe"] });
+  let out = "";
+  child.stdout.on("data", (c) => (out += c));
+  const closed = new Promise((resolve) => child.on("close", resolve));
+  try {
+    await waitFor(() => out.includes("hello"));
+    writeFileSync(logPath, "hello\nworld\n");
+    await waitFor(() => out.includes("world"));
+    assert.equal(out.match(/hello/g).length, 1);
+    writeFileSync(logPath, "reset\n");
+    await waitFor(() => out.includes("reset"));
+    writeFileSync(logPath, "reset\ndone\n" + marker + "\n");
+    await closed;
+    assert.match(out, /reset\ndone/);
+  } finally {
+    try {
+      child.kill("SIGKILL");
+    } catch {}
+  }
 });
 
 test("killPhoneTurns kills the active child and clears phoneTurns", async () => {

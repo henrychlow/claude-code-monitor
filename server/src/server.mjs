@@ -11,7 +11,8 @@ import { spawnResume, isPhoneTurn, phoneTurnIds, killPhoneTurns } from "./resume
 import { createServer } from "./http.mjs";
 
 function resolveHost() {
-  if (process.env.CLAUDE_PULSE_HOST) return process.env.CLAUDE_PULSE_HOST;
+  const explicit = process.env.CLAUDE_PULSE_HOST?.trim();
+  if (explicit) return explicit;
   for (const bin of ["tailscale", "/Applications/Tailscale.app/Contents/MacOS/Tailscale"]) {
     try {
       const ip = execFileSync(bin, ["ip", "-4"], { encoding: "utf8" }).trim().split("\n")[0].trim();
@@ -21,7 +22,15 @@ function resolveHost() {
   return "127.0.0.1";
 }
 const HOST = resolveHost();
+if (!HOST || HOST === "0.0.0.0" || HOST === "::" || HOST === "[::]" || HOST === "*") {
+  console.error(`Refusing unsafe bind host: ${HOST || "(empty)"}`);
+  process.exit(1);
+}
 const PORT = Number(process.env.CLAUDE_PULSE_PORT || 8765);
+if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
+  console.error(`Invalid CLAUDE_PULSE_PORT: ${process.env.CLAUDE_PULSE_PORT}`);
+  process.exit(1);
+}
 const STATE_DIR = process.env.CLAUDE_PULSE_STATE_DIR || join(homedir(), ".claude-pulse");
 const PROJECTS_DIR = process.env.CLAUDE_PULSE_PROJECTS_DIR || join(homedir(), ".claude", "projects");
 
@@ -29,15 +38,18 @@ const fresh = !existsSync(join(STATE_DIR, "token"));
 const token = await loadOrCreateToken(STATE_DIR);
 const startupMsg = startupTokenMessage({ fresh, token, stateDir: STATE_DIR, isTTY: !!process.stdout.isTTY });
 if (startupMsg) console.log(startupMsg);
-try {
-  mkdirSync(STATE_DIR, { recursive: true, mode: 0o700 });
-  chmodSync(STATE_DIR, 0o700);
-  for (const [name, value] of [["host", HOST], ["port", String(PORT)]]) {
-    const file = join(STATE_DIR, name);
-    writeFileSync(file, value, { mode: 0o600 });
-    chmodSync(file, 0o600);
-  }
-} catch {}
+
+function writeStateFiles() {
+  try {
+    mkdirSync(STATE_DIR, { recursive: true, mode: 0o700 });
+    chmodSync(STATE_DIR, 0o700);
+    for (const [name, value] of [["host", HOST], ["port", String(PORT)]]) {
+      const file = join(STATE_DIR, name);
+      writeFileSync(file, value, { mode: 0o600 });
+      chmodSync(file, 0o600);
+    }
+  } catch {}
+}
 
 const actions = new ActionStore({ waitMs: 280_000 });
 const queue = new PromptQueue({ file: join(STATE_DIR, "queues.json") });
@@ -105,7 +117,12 @@ async function tick() {
   }
 }
 
+server.once("error", (err) => {
+  console.error(`Claude Pulse listen error: ${err.message}`);
+  process.exit(1);
+});
 server.listen(PORT, HOST, () => {
+  writeStateFiles();
   console.log(`Claude Pulse listening on http://${HOST}:${PORT}`);
   tick();
 });

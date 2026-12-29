@@ -200,6 +200,132 @@ test("queue-only session survives restart from queues.json", async () => {
   assert.equal((await registry.archive()).some((e) => e.id === "q1"), false);
 });
 
+test("archive dedupes ids by newest mtime, limits results, and reuses summary cache", async () => {
+  const root = mkdtempSync(join(tmpdir(), "co-reg-arch-"));
+  const projects = join(root, "projects");
+  mkdirSync(join(projects, "p1"), { recursive: true });
+  mkdirSync(join(projects, "p2"), { recursive: true });
+  const oldTs = "2026-12-20T10:00:00Z";
+  const dOld = join(projects, "p1", "d.jsonl");
+  const dNew = join(projects, "p2", "d.jsonl");
+  const cFile = join(projects, "p1", "c.jsonl");
+  const bFile = join(projects, "p1", "b.jsonl");
+  writeFileSync(dOld, transcript("/p/old", oldTs, "Older duplicate", "Done"));
+  const dNewText = transcript("/p/new", oldTs, "Newest duplicate", "Done");
+  writeFileSync(dNew, dNewText);
+  writeFileSync(cFile, transcript("/p/c", oldTs, "Third file", "Done"));
+  writeFileSync(bFile, transcript("/p/b", oldTs, "Fourth file", "Done"));
+  const base = Date.parse("2026-12-21T00:00:00Z");
+  utimesSync(dOld, new Date(base + 1000), new Date(base + 1000));
+  utimesSync(dNew, new Date(base + 4000), new Date(base + 4000));
+  utimesSync(cFile, new Date(base + 3000), new Date(base + 3000));
+  utimesSync(bFile, new Date(base + 2000), new Date(base + 2000));
+  const registry = new Registry({
+    projectsDir: projects,
+    agents: async () => [],
+    actions: new ActionStore(),
+    queue: new PromptQueue(),
+    now: () => Date.parse("2026-12-22T00:00:00Z"),
+  });
+  await registry.refresh();
+  const first = await registry.archive(2);
+  assert.deepEqual(first.map((e) => e.id), ["d", "c"]);
+  assert.equal(first[0].title, "Newest duplicate");
+  assert.equal(first[0].project, "new");
+  // Same size + mtime cache hit should not reread/parse the file.
+  writeFileSync(dNew, "{".repeat(dNewText.length));
+  utimesSync(dNew, new Date(base + 4000), new Date(base + 4000));
+  const second = await registry.archive(2);
+  assert.deepEqual(second.map((e) => e.id), ["d", "c"]);
+  assert.equal(second[0].title, "Newest duplicate");
+});
+
+test("snapshot sorts lastActivity across timezone offsets and tolerates malformed agents", async () => {
+  const root = mkdtempSync(join(tmpdir(), "co-reg-sort-"));
+  mkdirSync(join(root, "p1"));
+  writeFileSync(join(root, "p1", "x.jsonl"), transcript("/p/x", "2026-12-25T10:00:00+08:00", "Earlier offset", "Done"));
+  writeFileSync(join(root, "p1", "y.jsonl"), transcript("/p/y", "2026-12-25T05:00:00Z", "Later utc", "Done"));
+  const agents = async () => [
+    { sessionId: "x", status: "idle", cwd: "/p/x", waitingFor: null },
+    { sessionId: "y", status: "idle", cwd: "/p/y", waitingFor: null },
+    null,
+    42,
+    "bad",
+    { sessionId: "../bad", status: "busy" },
+    { sessionId: "empty", status: "idle", cwd: "" },
+    { sessionId: "root", status: "idle", cwd: "/" },
+  ];
+  const registry = new Registry({
+    projectsDir: root,
+    agents,
+    actions: new ActionStore(),
+    queue: new PromptQueue(),
+    now: () => Date.parse("2026-12-25T05:10:00Z"),
+  });
+  await registry.refresh();
+  const snap = await registry.snapshot();
+  const ids = snap.sessions.map((s) => s.id);
+  assert.ok(ids.indexOf("y") < ids.indexOf("x"), ids.join(","));
+  assert.equal(snap.sessions.find((s) => s.id === "empty").project, "");
+  assert.equal(snap.sessions.find((s) => s.id === "root").project, "");
+  assert.equal(snap.sessions.some((s) => s.id === "../bad"), false);
+});
+
+test("hooked-but-discarded sessions are not summarized", async () => {
+  const root = mkdtempSync(join(tmpdir(), "co-reg-hookdiscard-"));
+  mkdirSync(join(root, "p1"));
+  const oldFile = join(root, "p1", "i.jsonl");
+  writeFileSync(oldFile, transcript("/p/i", "2026-01-01T00:00:00Z", "Old hooked", "Done"));
+  const old = new Date("2026-01-01T00:00:00Z");
+  utimesSync(oldFile, old, old);
+  const registry = new Registry({
+    projectsDir: root,
+    agents: async () => [],
+    actions: new ActionStore(),
+    queue: new PromptQueue(),
+    now: () => NOW,
+  });
+  registry.registerHook("i", { transcript_path: oldFile });
+  await registry.refresh();
+  assert.equal(registry.summaries.has("i"), false);
+  assert.equal(registry.cache.has("i"), false);
+  const snap = await registry.snapshot();
+  assert.equal(snap.sessions.some((s) => s.id === "i"), false);
+});
+
+test("registry evicts idle hooks and caps transcript caches", async () => {
+  const root = mkdtempSync(join(tmpdir(), "co-reg-evict-"));
+  mkdirSync(join(root, "p1"));
+  let t = Date.parse("2026-12-25T10:00:00Z");
+  const registry = new Registry({
+    projectsDir: root,
+    agents: async () => [],
+    actions: new ActionStore(),
+    queue: new PromptQueue(),
+    now: () => t,
+    hookTtlMs: 1000,
+    maxHooks: 2,
+    maxCacheEntries: 2,
+  });
+  registry.registerHook("h1", { cwd: mkdtempSync(join(tmpdir(), "co-hc-")) });
+  t += 10;
+  registry.registerHook("h2", { cwd: mkdtempSync(join(tmpdir(), "co-hc-")) });
+  t += 10;
+  registry.registerHook("h3", { cwd: mkdtempSync(join(tmpdir(), "co-hc-")) });
+  await registry.refresh();
+  assert.equal(registry.hooks.size, 2);
+  assert.equal(registry.hooks.has("h1"), false);
+  for (const id of ["a", "b", "c"]) {
+    writeFileSync(join(root, "p1", `${id}.jsonl`), transcript(`/p/${id}`, "2026-12-25T10:00:00Z", `Task ${id}`, "Done"));
+    await registry.session(id);
+  }
+  await registry.refresh();
+  assert.ok(registry.cache.size <= 2);
+  t += 5000;
+  await registry.refresh();
+  assert.equal(registry.hooks.size, 0);
+});
+
 test("phone turn ids are candidates and counted as active", async () => {
   const root = mkdtempSync(join(tmpdir(), "co-reg-phone-"));
   const registry = new Registry({

@@ -33,6 +33,9 @@ async function start(t, opts = {}) {
     spawnResume: customSpawn,
     maxBodyBytes,
     bodyTimeoutMs,
+    maxSseBufferBytes,
+    queue: suppliedQueue,
+    heartbeatMs = 50,
   } = opts;
   const root = mkdtempSync(join(tmpdir(), "co-http-"));
   const projects = join(root, "projects");
@@ -42,7 +45,7 @@ async function start(t, opts = {}) {
   writeFileSync(join(projects, "p1", "b.jsonl"), transcript(now, "Task B", "hi"));
   writeFileSync(join(projects, "p1", "old.jsonl"), transcript("2026-01-01T00:00:00Z", "Old", "old"));
   const actions = new ActionStore({ waitMs });
-  const queue = new PromptQueue();
+  const queue = suppliedQueue ?? new PromptQueue();
   const spawned = [];
   let phone = phoneTurn;
   let agentsData = agents;
@@ -72,9 +75,10 @@ async function start(t, opts = {}) {
     queue,
     spawnResume,
     isPhoneTurn,
-    heartbeatMs: 50,
+    heartbeatMs,
     maxBodyBytes,
     bodyTimeoutMs,
+    maxSseBufferBytes,
   });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -255,6 +259,7 @@ test("archive lists old transcript, delete queue works, SSE streams state", asyn
     const { value } = await reader.read();
     chunk += dec.decode(value, { stream: true });
   }
+  assert.match(chunk, /retry:/);
   assert.match(chunk, /event: state\ndata: .*"id":"a"/);
   ctrl.abort();
   await post(base, "/api/sessions/a/decision", { actionId: actions.list()[0].id, answers: { "Pick?": "A" } });
@@ -454,4 +459,172 @@ test("canceling pending phone-turn action returns explicit deny path", async (t)
   assert.equal(res.status, 200);
   const out = await res.json();
   assert.equal(out.hookSpecificOutput.decision.behavior, "deny");
+});
+
+test("HTTP method handling, HEAD health, and no-store API headers", async (t) => {
+  const { base } = await start(t);
+  const head = await fetch(base + "/health", { method: "HEAD", headers: auth });
+  assert.equal(head.status, 200);
+  assert.equal(await head.text(), "");
+  assert.equal(head.headers.get("cache-control"), "no-store");
+  const state = await get(base, "/api/state");
+  assert.equal(state.headers.get("cache-control"), "no-store");
+  const wrongPrompt = await get(base, "/api/sessions/a/prompt");
+  assert.equal(wrongPrompt.status, 405);
+  assert.equal(wrongPrompt.headers.get("allow"), "POST");
+  const wrongHealth = await post(base, "/health", {});
+  assert.equal(wrongHealth.status, 405);
+  assert.equal(wrongHealth.headers.get("allow"), "GET, HEAD");
+  const wrongState = await fetch(base + "/api/state", { method: "DELETE", headers: auth });
+  assert.equal(wrongState.status, 405);
+  assert.equal(wrongState.headers.get("allow"), "GET");
+  const wrongHook = await fetch(base + "/hook/event", { method: "GET", headers: auth });
+  assert.equal(wrongHook.status, 405);
+  assert.equal(wrongHook.headers.get("allow"), "POST");
+});
+
+test("question validation rejects empty, duplicate and malformed questions", async (t) => {
+  const { base, actions } = await start(t);
+  const badBodies = [
+    { session_id: "a", tool_input: { questions: [] } },
+    { session_id: "a", tool_input: { questions: [{ question: "Same?" }, { question: "Same?" }] } },
+    { session_id: "a", tool_input: { questions: [{ question: "   " }] } },
+    { session_id: "a", tool_input: { questions: [{ question: "Pick?", options: "nope" }] } },
+  ];
+  for (const body of badBodies) {
+    const r = await hook(base, "/hook/question", body);
+    assert.equal(r.status, 400, JSON.stringify(body));
+  }
+  assert.equal(actions.list().length, 0);
+});
+
+test("question answer length is capped", async (t) => {
+  const { base, actions } = await start(t, { waitMs: 5000 });
+  const hookRes = hook(base, "/hook/question", { session_id: "a", tool_input: { questions: QUESTIONS } });
+  await waitFor(() => actions.list().length === 1);
+  const id = actions.list()[0].id;
+  const tooLong = await post(base, "/api/sessions/a/decision", { actionId: id, answers: { "Pick?": "x".repeat(4001) } });
+  assert.equal(tooLong.status, 400);
+  assert.equal(actions.list().length, 1);
+  actions.cancel(id);
+  await hookRes;
+});
+
+test("prompt queue cap returns 429 with a clear error", async (t) => {
+  const queue = new PromptQueue({ maxLength: 2 });
+  const { base } = await start(t, {
+    queue,
+    agents: [{ sessionId: "a", status: "waiting", cwd: "/p/x", waitingFor: null }],
+  });
+  assert.equal((await (await post(base, "/api/sessions/a/prompt", { text: "one" })).json()).queued, true);
+  assert.equal((await (await post(base, "/api/sessions/a/prompt", { text: "two" })).json()).queued, true);
+  const third = await post(base, "/api/sessions/a/prompt", { text: "three" });
+  assert.equal(third.status, 429);
+  assert.match((await third.json()).error, /queue full/);
+  assert.equal(queue.size("a"), 2);
+});
+
+test("prompt Idempotency-Key dedupes repeated queued and direct prompts", async (t) => {
+  const { base, queue, spawned } = await start(t, {
+    agents: [
+      { sessionId: "a", status: "waiting", cwd: "/p/x", waitingFor: null },
+      { sessionId: "b", status: "idle", cwd: "/p/x", waitingFor: null },
+    ],
+  });
+  const queuedHeaders = { ...auth, "Idempotency-Key": "queue-key" };
+  const q1 = await (await post(base, "/api/sessions/a/prompt", { text: "hold" }, queuedHeaders)).json();
+  const q2 = await (await post(base, "/api/sessions/a/prompt", { text: "hold" }, queuedHeaders)).json();
+  assert.deepEqual(q1, q2);
+  assert.equal(q1.queued, true);
+  assert.equal(queue.size("a"), 1);
+
+  const directHeaders = { ...auth, "Idempotency-Key": "direct-key" };
+  const d1 = await (await post(base, "/api/sessions/b/prompt", { text: "go" }, directHeaders)).json();
+  const d2 = await (await post(base, "/api/sessions/b/prompt", { text: "go" }, directHeaders)).json();
+  assert.deepEqual(d1, d2);
+  assert.deepEqual(d1, { queued: false });
+  assert.equal(spawned.length, 1);
+});
+
+test("SSE skips unchanged snapshots and serializes ordered pushes", async (t) => {
+  const { base, server, registry } = await start(t, { heartbeatMs: 10_000 });
+  const ctrl = new AbortController();
+  const sse = await fetch(base + "/api/stream", { headers: auth, signal: ctrl.signal });
+  const reader = sse.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = "";
+  async function readUntil(marker, ms = 2500) {
+    const end = Date.now() + ms;
+    while (!buf.includes(marker)) {
+      const remaining = end - Date.now();
+      if (remaining <= 0) throw new Error(`timeout waiting for ${marker}`);
+      const next = await Promise.race([
+        reader.read().then((r) => ({ r })),
+        new Promise((resolve) => setTimeout(() => resolve({ timeout: true }), remaining)),
+      ]);
+      if (next.timeout) throw new Error(`timeout waiting for ${marker}`);
+      if (next.r.done) break;
+      buf += decoder.decode(next.r.value, { stream: true });
+    }
+    assert.ok(buf.includes(marker), `missing ${marker}`);
+  }
+  await readUntil("event: state");
+  const initialLen = buf.length;
+  server.notify();
+  await new Promise((r) => setTimeout(r, 250));
+  assert.equal(buf.length, initialLen);
+
+  let calls = 0;
+  registry.snapshot = async () => {
+    calls++;
+    if (calls === 1) {
+      await new Promise((r) => setTimeout(r, 150));
+      return { sessions: [{ id: "first", title: "one" }] };
+    }
+    return { sessions: [{ id: "second", title: "two" }] };
+  };
+  server.notify();
+  await new Promise((r) => setTimeout(r, 120));
+  server.notify();
+  await readUntil('"id":"first"');
+  await readUntil('"id":"second"');
+  assert.ok(buf.indexOf('"id":"first"') > initialLen);
+  assert.ok(buf.indexOf('"id":"second"') > buf.indexOf('"id":"first"'));
+  ctrl.abort();
+});
+
+test("slow SSE clients past the writable buffer threshold are dropped", async (t) => {
+  const big = "x".repeat(512 * 1024);
+  const { base, registry } = await start(t, { heartbeatMs: 10_000, maxSseBufferBytes: 64 });
+  registry.snapshot = async () => ({ sessions: [{ id: "a", title: big }] });
+  const res = await fetch(base + "/api/stream", { headers: auth });
+  assert.equal(res.status, 200);
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let received = "";
+  let outcome = "timeout";
+  const end = Date.now() + 1500;
+  while (Date.now() < end) {
+    const remaining = end - Date.now();
+    const step = await Promise.race([
+      reader
+        .read()
+        .then((r) => ({ r }))
+        .catch(() => ({ error: true })),
+      new Promise((resolve) => setTimeout(() => resolve({ timeout: true }), remaining)),
+    ]);
+    if (step.timeout) break;
+    if (step.error) {
+      outcome = "error";
+      break;
+    }
+    if (step.r.done) {
+      outcome = "done";
+      break;
+    }
+    received += decoder.decode(step.r.value, { stream: true });
+  }
+  assert.notEqual(outcome, "timeout");
+  assert.ok(received.length < big.length);
+  assert.equal((await get(base, "/health")).status, 200);
 });

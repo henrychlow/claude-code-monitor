@@ -25,6 +25,40 @@ test("queue keeps order, peeks/removes/requeues and cancels by id", () => {
   assert.equal(q.drain("s1"), null);
 });
 
+test("queue caps per-session length with a clear error", () => {
+  const q = new PromptQueue({ maxLength: 2 });
+  q.enqueue("s1", "one");
+  q.enqueue("s1", "two");
+  assert.throws(() => q.enqueue("s1", "three"), (e) => e.code === "QUEUE_FULL" && /max 2/.test(e.message));
+  assert.equal(q.size("s1"), 2);
+  assert.equal(q.requeueFront("s1", { id: "other", text: "x", createdAt: "t" }), false);
+  assert.equal(q.size("s1"), 2);
+});
+
+test("queue load validates item shapes and max length", () => {
+  const dir = mkdtempSync(join(tmpdir(), "co-q-validate-"));
+  const file = join(dir, "queues.json");
+  writeFileSync(
+    file,
+    JSON.stringify({
+      s1: [
+        { id: "a", text: "keep", createdAt: "t" },
+        null,
+        { id: 2, text: "bad", createdAt: "t" },
+        { id: "b", text: "   ", createdAt: "t" },
+        { id: "c", text: "keep2" },
+        { id: "d", text: "keep3", createdAt: "t" },
+      ],
+      "../bad": [{ id: "x", text: "bad key", createdAt: "t" }],
+      s2: { nope: true },
+    }),
+  );
+  const q = new PromptQueue({ file, maxLength: 2 });
+  assert.deepEqual(q.list("s1").map((i) => i.id), ["a", "d"]);
+  assert.equal(q.list("../bad").length, 0);
+  assert.equal(q.size("s2"), 0);
+});
+
 test("queue save errors propagate and roll back memory", () => {
   const q = new PromptQueue();
   q.enqueue("s1", "first");

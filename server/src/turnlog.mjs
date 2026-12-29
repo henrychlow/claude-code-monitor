@@ -1,9 +1,38 @@
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
-import { dirname } from "node:path";
+import { randomUUID } from "node:crypto";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const DONE_MARKER = "--- turn complete ---";
+export const makeDoneMarker = (token = randomUUID()) => `${DONE_MARKER} ${token}`;
+
+const TURN_FILE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*-\d+\.(?:log|command)$/;
+
+/** Delete only our own old turn logs/command files; unrelated files in the turns dir are left alone. */
+export function pruneTurnFiles(turnsDir, { maxAgeMs = 7 * 24 * 60 * 60_000, now = Date.now() } = {}) {
+  const nowMs = typeof now === "function" ? now() : now;
+  let removed = 0;
+  let names = [];
+  try {
+    names = readdirSync(turnsDir);
+  } catch {
+    return 0;
+  }
+  for (const name of names) {
+    if (!TURN_FILE_RE.test(name)) continue;
+    const file = join(turnsDir, name);
+    try {
+      const st = lstatSync(file);
+      if (!st.isFile()) continue;
+      if (nowMs - st.mtimeMs > maxAgeMs) {
+        unlinkSync(file);
+        removed++;
+      }
+    } catch {}
+  }
+  return removed;
+}
 
 const clip = (s, n) => String(s ?? "").replace(/\r/g, "").trim().slice(0, n);
 
@@ -44,8 +73,14 @@ export function formatStreamLine(raw) {
 
 const shq = (s) => "'" + String(s).replace(/'/g, `'\\''`) + "'";
 
-export function buildCommandScript({ logPath, cwd, nodeBin = process.execPath, tailScript = fileURLToPath(new URL("./tail-turn.mjs", import.meta.url)) }) {
-  return `#!/bin/zsh\ncd ${shq(cwd)}\nexec ${shq(nodeBin)} ${shq(tailScript)} ${shq(logPath)}\n`;
+export function buildCommandScript({
+  logPath,
+  cwd,
+  doneMarker = DONE_MARKER,
+  nodeBin = process.execPath,
+  tailScript = fileURLToPath(new URL("./tail-turn.mjs", import.meta.url)),
+}) {
+  return `#!/bin/zsh\ncd ${shq(cwd)}\nexec ${shq(nodeBin)} ${shq(tailScript)} ${shq(logPath)} ${shq(doneMarker)}\n`;
 }
 
 function defaultOpener(commandPath) {
@@ -60,8 +95,8 @@ function defaultOpener(commandPath) {
 export function openTurnWindow({ logPath, cwd, opener = defaultOpener, ...rest }) {
   const commandPath = logPath.replace(/\.log$/, ".command");
   mkdirSync(dirname(commandPath), { recursive: true, mode: 0o700 });
-  writeFileSync(commandPath, buildCommandScript({ logPath, cwd, ...rest }), { mode: 0o600 });
-  chmodSync(commandPath, 0o600);
+  writeFileSync(commandPath, buildCommandScript({ logPath, cwd, ...rest }), { mode: 0o700 });
+  chmodSync(commandPath, 0o700);
   opener(commandPath);
   return commandPath;
 }

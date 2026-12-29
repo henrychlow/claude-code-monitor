@@ -1,16 +1,20 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export async function loadOrCreateToken(stateDir) {
   const file = join(stateDir, "token");
-  mkdirSync(stateDir, { recursive: true });
+  mkdirSync(stateDir, { recursive: true, mode: 0o700 });
+  chmodSync(stateDir, 0o700);
   try {
     writeFileSync(file, randomBytes(32).toString("hex"), { mode: 0o600, flag: "wx" });
   } catch (e) {
     if (e.code !== "EEXIST") throw e;
   }
-  return readFileSync(file, "utf8").trim();
+  chmodSync(file, 0o600);
+  const token = readFileSync(file, "utf8").trim();
+  if (!token) throw new Error(`Token file is empty: ${file}`);
+  return token;
 }
 
 function safeEq(a, b) {
@@ -21,17 +25,8 @@ function safeEq(a, b) {
 
 export function isAuthorized(req, token) {
   if (!token) return false;
-  const h = req.headers ?? {};
-  const auth = h.authorization;
-  if (typeof auth === "string" && auth.startsWith("Bearer ") && safeEq(auth.slice(7), token)) return true;
-  const cookie = h.cookie;
-  if (typeof cookie === "string") {
-    for (const part of cookie.split(";")) {
-      const [k, ...rest] = part.trim().split("=");
-      if (k === "token" && safeEq(rest.join("="), token)) return true;
-    }
-  }
-  return false;
+  const auth = req.headers?.authorization;
+  return typeof auth === "string" && auth.startsWith("Bearer ") && safeEq(auth.slice(7), token);
 }
 
 export function isLocalRequest(req, hostIp) {

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, utimesSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, utimesSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Registry } from "../src/registry.mjs";
@@ -116,4 +116,102 @@ test("custom title beats first-prompt title and agent name", async () => {
   const { sessions } = await registry.snapshot();
   assert.equal(sessions.find((s) => s.id === "t1").title, "my renamed session");
   assert.equal(sessions.find((s) => s.id === "t2").title, "agent-name-2");
+});
+
+test("registerHook ignores invalid permission mode, transcript path and cwd", async () => {
+  const root = mkdtempSync(join(tmpdir(), "co-reg-val-"));
+  const projects = join(root, "projects");
+  mkdirSync(join(projects, "p1"), { recursive: true });
+  const goodTranscript = join(projects, "p1", "v.jsonl");
+  writeFileSync(goodTranscript, transcript("/p/x", "2026-12-25T10:05:00Z", "Valid", "Done"));
+  const outside = join(root, "outside.jsonl");
+  writeFileSync(outside, "");
+  const linked = join(projects, "p1", "link.jsonl");
+  symlinkSync(outside, linked);
+  const goodCwd = mkdtempSync(join(tmpdir(), "co-cwd-"));
+  const registry = new Registry({ projectsDir: projects, agents: async () => [], actions: new ActionStore(), queue: new PromptQueue(), now: () => NOW });
+  registry.registerHook("v", {
+    transcript_path: outside,
+    cwd: join(root, "does-not-exist"),
+    permission_mode: "bypassPermissions; rm -rf",
+    context_window: { context_window_size: 5000 },
+  });
+  const h = registry.hooks.get("v");
+  assert.equal(h.transcriptPath, undefined);
+  assert.equal(h.cwd, undefined);
+  assert.equal(h.permissionMode, "default");
+  assert.equal(h.contextWindow, 5000);
+  registry.registerHook("v", { transcript_path: `${projects}/../outside.jsonl`, cwd: goodCwd, permission_mode: "acceptEdits" });
+  assert.equal(h.transcriptPath, undefined);
+  assert.equal(h.cwd, goodCwd);
+  assert.equal(h.permissionMode, "acceptEdits");
+  registry.registerHook("v", { transcript_path: linked });
+  assert.equal(h.transcriptPath, undefined);
+  registry.registerHook("v", { transcript_path: goodTranscript, permission_mode: "bypassPermissions" });
+  assert.equal(h.transcriptPath, goodTranscript);
+  assert.equal(h.permissionMode, "bypassPermissions");
+  registry.registerHook("../bad", { cwd: goodCwd });
+  assert.equal(registry.hooks.has("../bad"), false);
+});
+
+test("agent failure keeps last known list and marks agents stale", async () => {
+  const root = mkdtempSync(join(tmpdir(), "co-reg-stale-"));
+  let fail = false;
+  const agents = async () => (fail ? null : [{ sessionId: "a", status: "busy", cwd: "/p/x", waitingFor: null }]);
+  const registry = new Registry({ projectsDir: root, agents, actions: new ActionStore(), queue: new PromptQueue(), now: () => NOW });
+  await registry.refresh();
+  assert.equal(registry.agentsFresh, true);
+  assert.ok((await registry.snapshot()).sessions.some((s) => s.id === "a"));
+  fail = true;
+  await registry.refresh();
+  assert.equal(registry.agentsFresh, false);
+  assert.ok((await registry.snapshot()).sessions.some((s) => s.id === "a"));
+  fail = false;
+  await registry.refresh();
+  assert.equal(registry.agentsFresh, true);
+});
+
+test("queue-only sessions stay visible, out of archive, and queued entries survive restart", async () => {
+  const { registry, queue } = await setup();
+  queue.enqueue("b", "run after restart");
+  await registry.refresh();
+  const snap = await registry.snapshot();
+  const b = snap.sessions.find((s) => s.id === "b");
+  assert.ok(b);
+  assert.equal(b.queue.length, 1);
+  assert.equal(b.queue[0].text, "run after restart");
+  const archive = await registry.archive();
+  assert.equal(archive.some((e) => e.id === "b"), false);
+});
+
+test("queue-only session survives restart from queues.json", async () => {
+  const root = mkdtempSync(join(tmpdir(), "co-reg-restart-"));
+  const projects = join(root, "projects");
+  mkdirSync(join(projects, "p1"), { recursive: true });
+  writeFileSync(join(projects, "p1", "q1.jsonl"), transcript("/p/q", "2026-12-25T08:00:00Z", "Old queued", "Done"));
+  const file = join(root, "queues.json");
+  const oldQueue = new PromptQueue({ file });
+  oldQueue.enqueue("q1", "after restart");
+  const restartedQueue = new PromptQueue({ file });
+  const registry = new Registry({ projectsDir: projects, agents: async () => [], actions: new ActionStore(), queue: restartedQueue, now: () => NOW });
+  await registry.refresh();
+  const snap = await registry.snapshot();
+  assert.equal(snap.sessions.find((s) => s.id === "q1")?.queue[0]?.text, "after restart");
+  assert.equal((await registry.archive()).some((e) => e.id === "q1"), false);
+});
+
+test("phone turn ids are candidates and counted as active", async () => {
+  const root = mkdtempSync(join(tmpdir(), "co-reg-phone-"));
+  const registry = new Registry({
+    projectsDir: root,
+    agents: async () => [],
+    actions: new ActionStore(),
+    queue: new PromptQueue(),
+    phoneTurnIds: () => ["p1"],
+    now: () => NOW,
+  });
+  await registry.refresh();
+  const snap = await registry.snapshot();
+  assert.equal(snap.sessions.find((s) => s.id === "p1")?.status, "working");
+  assert.equal(registry.activeCount(), 1);
 });

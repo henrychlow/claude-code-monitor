@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 const HOOKS_DIR = fileURLToPath(new URL("./hooks/", import.meta.url));
 const NODE_BIN = process.env.CLAUDE_PULSE_NODE_BIN || process.execPath;
 const MARKER = "claude-pulse/server/hooks/";
+const HOOK_SCRIPTS = ["permission-request.mjs", "question.mjs", "stop.mjs"];
 
 function ourHooks() {
   const cmd = (f) => `${NODE_BIN} ${join(HOOKS_DIR, f)}`;
@@ -16,10 +17,15 @@ function ourHooks() {
   };
 }
 
+function isOwnHook(command) {
+  const cmd = String(command ?? "");
+  return cmd.includes(MARKER) || HOOK_SCRIPTS.some((f) => cmd.includes(`/server/hooks/${f}`));
+}
+
 function stripOurs(groups) {
   const out = [];
   for (const g of groups ?? []) {
-    const kept = (g.hooks ?? []).filter((h) => !(h.command ?? "").includes(MARKER));
+    const kept = (g.hooks ?? []).filter((h) => !isOwnHook(h.command));
     if (kept.length) out.push({ ...g, hooks: kept });
   }
   return out;

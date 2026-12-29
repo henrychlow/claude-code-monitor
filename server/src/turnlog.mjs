@@ -49,15 +49,19 @@ export function buildCommandScript({ logPath, cwd, nodeBin = process.execPath, t
 }
 
 function defaultOpener(commandPath) {
-  spawn("open", ["-a", "Terminal", commandPath], { detached: true, stdio: "ignore" }).unref();
+  try {
+    const child = spawn("open", ["-a", "Terminal", commandPath], { detached: true, stdio: "ignore" });
+    child.on("error", () => {});
+    child.unref();
+  } catch {}
 }
 
 // Open a Terminal window on the Mac that tails the live turn log until it completes.
 export function openTurnWindow({ logPath, cwd, opener = defaultOpener, ...rest }) {
   const commandPath = logPath.replace(/\.log$/, ".command");
-  mkdirSync(dirname(commandPath), { recursive: true });
-  writeFileSync(commandPath, buildCommandScript({ logPath, cwd, ...rest }));
-  chmodSync(commandPath, 0o755);
+  mkdirSync(dirname(commandPath), { recursive: true, mode: 0o700 });
+  writeFileSync(commandPath, buildCommandScript({ logPath, cwd, ...rest }), { mode: 0o600 });
+  chmodSync(commandPath, 0o600);
   opener(commandPath);
   return commandPath;
 }

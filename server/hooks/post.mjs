@@ -2,9 +2,11 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+const stateDir = process.env.CLAUDE_PULSE_STATE_DIR || join(homedir(), ".claude-pulse");
+
 function stateValue(name, fallback) {
   try {
-    return readFileSync(join(homedir(), ".claude-pulse", name), "utf8").trim() || fallback;
+    return readFileSync(join(stateDir, name), "utf8").trim() || fallback;
   } catch {
     return fallback;
   }
@@ -26,9 +28,12 @@ export async function postHook(
       process.stdin.on("end", () => resolve(d));
       process.stdin.on("error", () => resolve(d));
     });
+    const token = stateValue("token", "");
+    const headers = { "content-type": "application/json" };
+    if (token) headers.authorization = `Bearer ${token}`;
     const res = await fetch(`http://${host}:${port}${pathname}`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers,
       body,
       signal: AbortSignal.timeout(timeoutMs),
     });

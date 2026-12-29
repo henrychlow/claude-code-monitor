@@ -1,5 +1,11 @@
 // Only this module parses Claude Code transcript JSONL (internal format, may change on upgrade).
 const s = (v) => (typeof v === "string" ? v : "");
+const num = (v) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : 0);
+const MAX_TOKENS = Number.MAX_SAFE_INTEGER;
+const addNum = (total, value) => {
+  const sum = total + num(value);
+  return Number.isFinite(sum) ? Math.min(sum, MAX_TOKENS) : MAX_TOKENS;
+};
 
 function flatten(content) {
   if (typeof content === "string") return content;
@@ -30,7 +36,8 @@ export function summarizeTranscript(jsonlText, { maxActivity = 200 } = {}) {
   const countedIds = new Set();
   let lastAssistantCounted = null;
 
-  for (const raw of jsonlText.split("\n")) {
+  const text = typeof jsonlText === "string" ? jsonlText : "";
+  for (const raw of text.split("\n")) {
     if (!raw.trim()) continue;
     let line;
     try {
@@ -38,20 +45,24 @@ export function summarizeTranscript(jsonlText, { maxActivity = 200 } = {}) {
     } catch {
       continue; // partial/truncated line while Claude is writing
     }
+    if (!line || typeof line !== "object" || Array.isArray(line)) continue;
     if (line.isSidechain === true) continue;
-    if (line.type === "custom-title" && line.customTitle) {
-      customTitle = line.customTitle;
-      if (!cwd && line.cwd) cwd = line.cwd;
+    const cwdLine = s(line.cwd);
+    if (line.type === "custom-title") {
+      const ct = s(line.customTitle);
+      if (ct) customTitle = ct;
+      if (!cwd && cwdLine) cwd = cwdLine;
       continue;
     }
-    const ts = line.timestamp ?? null;
+    const ts = s(line.timestamp) || null;
     if (ts) lastActivity = ts;
-    const msg = line.message ?? {};
+    const rawMsg = line.message;
+    const msg = rawMsg && typeof rawMsg === "object" && !Array.isArray(rawMsg) ? rawMsg : {};
     const content = msg.content;
 
     if (line.type === "user") {
       if (line.isMeta === true || msg.isMeta === true) {
-        if (!cwd && line.cwd) cwd = line.cwd;
+        if (!cwd && cwdLine) cwd = cwdLine;
         continue;
       }
       const blocks = Array.isArray(content) ? content : [];
@@ -79,7 +90,7 @@ export function summarizeTranscript(jsonlText, { maxActivity = 200 } = {}) {
         }
       }
     } else if (line.type === "assistant") {
-      const id = msg.id;
+      const id = typeof msg.id === "string" && msg.id ? msg.id : null;
       // One API response can span several lines sharing message.id (one block per line, usage repeated).
       let sigs = null;
       if (id) {
@@ -90,12 +101,12 @@ export function summarizeTranscript(jsonlText, { maxActivity = 200 } = {}) {
         }
       }
       const u = msg.usage;
-      if (u && (!id || !countedIds.has(id))) {
+      if (u && typeof u === "object" && !Array.isArray(u) && (!id || !countedIds.has(id))) {
         if (id) countedIds.add(id);
-        usage.input += u.input_tokens ?? 0;
-        usage.output += u.output_tokens ?? 0;
-        usage.cacheRead += u.cache_read_input_tokens ?? 0;
-        usage.cacheWrite += u.cache_creation_input_tokens ?? 0;
+        usage.input = addNum(usage.input, u.input_tokens);
+        usage.output = addNum(usage.output, u.output_tokens);
+        usage.cacheRead = addNum(usage.cacheRead, u.cache_read_input_tokens);
+        usage.cacheWrite = addNum(usage.cacheWrite, u.cache_creation_input_tokens);
         lastAssistantCounted = u;
       }
       for (const b of Array.isArray(content) ? content : []) {
@@ -119,13 +130,11 @@ export function summarizeTranscript(jsonlText, { maxActivity = 200 } = {}) {
         }
       }
     }
-    if (!cwd && line.cwd) cwd = line.cwd;
+    if (!cwd && cwdLine) cwd = cwdLine;
   }
 
   const tokens = lastAssistantCounted
-    ? (lastAssistantCounted.input_tokens ?? 0) +
-      (lastAssistantCounted.cache_read_input_tokens ?? 0) +
-      (lastAssistantCounted.cache_creation_input_tokens ?? 0)
+    ? addNum(addNum(num(lastAssistantCounted.input_tokens), lastAssistantCounted.cache_read_input_tokens), lastAssistantCounted.cache_creation_input_tokens)
     : 0;
   return {
     title,

@@ -14,18 +14,21 @@ test("listAgents parses agents json and normalizes missing waitingFor", async ()
   ]);
 });
 
-test("listAgents returns empty on error", async () => {
+test("listAgents returns null on error or malformed output", async () => {
   const run = async () => {
     throw new Error("boom");
   };
-  assert.deepEqual(await listAgents({ run }), []);
+  assert.equal(await listAgents({ run }), null);
+  assert.equal(await listAgents({ run: async () => "{}" }), null);
 });
 
-test("findTranscript finds session file in any project dir", async () => {
+test("findTranscript finds session file in any project dir and rejects unsafe ids", async () => {
   const root = mkdtempSync(join(tmpdir(), "co-proj-"));
   mkdirSync(join(root, "p1"));
   const file = join(root, "p1", "abc.jsonl");
   writeFileSync(file, "");
   assert.equal(await findTranscript("abc", root), file);
   assert.equal(await findTranscript("missing", root), null);
+  assert.equal(await findTranscript("../abc", root), null);
+  assert.equal(await findTranscript("-x", root), null);
 });

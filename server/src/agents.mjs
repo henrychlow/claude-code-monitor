@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { isValidSessionId } from "./ids.mjs";
 
 export const CLAUDE_BIN = process.env.CLAUDE_PULSE_CLAUDE_BIN || join(homedir(), ".local", "bin", "claude");
 
@@ -15,7 +16,7 @@ const defaultRun = (bin, args, opts) =>
 export async function listAgents({ run = defaultRun, claudeBin = CLAUDE_BIN } = {}) {
   try {
     const list = JSON.parse(await run(claudeBin, ["agents", "--json"], { timeout: 5000 }));
-    if (!Array.isArray(list)) return [];
+    if (!Array.isArray(list)) return null;
     return list.map((a) => ({
       sessionId: a.sessionId,
       pid: a.pid,
@@ -27,11 +28,12 @@ export async function listAgents({ run = defaultRun, claudeBin = CLAUDE_BIN } = 
       startedAt: a.startedAt,
     }));
   } catch {
-    return [];
+    return null;
   }
 }
 
 export async function findTranscript(sessionId, projectsDir = join(homedir(), ".claude", "projects")) {
+  if (!isValidSessionId(sessionId)) return null;
   let dirs = [];
   try {
     dirs = readdirSync(projectsDir);

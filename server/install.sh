@@ -7,6 +7,7 @@ SRC="$SCRIPT_DIR/launchd/com.henry.claude-pulse.plist"
 DST="$HOME/Library/LaunchAgents/com.henry.claude-pulse.plist"
 UID_NUM="$(id -u)"
 mkdir -p "$HOME/.claude-pulse" "$HOME/Library/LaunchAgents"
+chmod 700 "$HOME/.claude-pulse"
 case "$MODE" in
   install)
     NODE_BIN="${CLAUDE_PULSE_NODE_BIN:-$(command -v node || true)}"

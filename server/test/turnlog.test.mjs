@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync, chmodS
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DONE_MARKER, buildCommandScript, formatStreamLine, openTurnWindow } from "../src/turnlog.mjs";
-import { spawnResume } from "../src/resume.mjs";
+import { spawnResume, isPhoneTurn, killPhoneTurns } from "../src/resume.mjs";
 
 test("formatStreamLine turns events into readable lines", () => {
   assert.equal(formatStreamLine("not json"), null);
@@ -22,7 +22,7 @@ test("formatStreamLine turns events into readable lines", () => {
   assert.equal(r.trim(), "— result (1.2s, 2 turns)");
 });
 
-test("command script quotes paths and openTurnWindow writes an executable .command", () => {
+test("command script quotes paths and openTurnWindow writes an owner-only .command", () => {
   const script = buildCommandScript({ logPath: "/tmp/a b/x.log", cwd: "/Users/it's", nodeBin: "/n", tailScript: "/t.mjs" });
   assert.match(script, /^#!\/bin\/zsh\ncd '\/Users\/it'\\''s'\n/);
   const dir = mkdtempSync(join(tmpdir(), "co-tl-"));
@@ -33,7 +33,7 @@ test("command script quotes paths and openTurnWindow writes an executable .comma
   assert.equal(cmd, join(dir, "turn.command"));
   assert.equal(opened, cmd);
   assert.match(readFileSync(cmd, "utf8"), /\/t\.mjs/);
-  assert.ok((statSync(cmd).mode & 0o111) !== 0);
+  assert.equal(statSync(cmd).mode & 0o777, 0o600);
 });
 
 test("spawnResume streams readable log, opens window, and writes done marker", async () => {
@@ -69,6 +69,8 @@ test("spawnResume streams readable log, opens window, and writes done marker", a
   assert.match(log, /— result \(1\.2s, 1 turns\)/);
   assert.ok(log.includes(DONE_MARKER));
   assert.equal(readdirSync(join(stateDir, "turns")).length, 1);
+  assert.equal(statSync(opened[0].logPath).mode & 0o777, 0o600);
+  assert.equal(statSync(join(stateDir, "turns")).mode & 0o777, 0o700);
 });
 
 test("spawnResume does not open a window when showTerminal is false", async () => {
@@ -91,4 +93,120 @@ test("spawnResume does not open a window when showTerminal is false", async () =
     });
   });
   assert.equal(called, 0);
+});
+
+test("spawnResume rejects unsafe ids and spawn preconditions without wedging phoneTurns", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "co-res-bad-"));
+  const bin = join(dir, "fake.sh");
+  writeFileSync(bin, "#!/bin/sh\ncat > /dev/null\n");
+  chmodSync(bin, 0o755);
+  for (const sessionId of ["../escape", "-flag", ""]) {
+    const exits = [];
+    const out = spawnResume({
+      sessionId,
+      cwd: dir,
+      mode: "default",
+      text: "x",
+      claudeBin: bin,
+      stateDir: dir,
+      showTerminal: false,
+      onExit: (id, code) => exits.push([id, code]),
+    });
+    assert.equal(out, null);
+    assert.deepEqual(exits, [[sessionId, 1]]);
+    assert.equal(isPhoneTurn(sessionId), false);
+  }
+  const exits = [];
+  const out = spawnResume({
+    sessionId: "sess-bad-cwd",
+    cwd: join(dir, "missing"),
+    mode: "default",
+    text: "x",
+    claudeBin: bin,
+    stateDir: dir,
+    showTerminal: false,
+    onExit: (id, code) => exits.push([id, code]),
+  });
+  assert.equal(out, null);
+  assert.deepEqual(exits, [["sess-bad-cwd", 1]]);
+  assert.equal(isPhoneTurn("sess-bad-cwd"), false);
+  assert.equal(readdirSync(dir).includes("turns"), false);
+});
+
+test("spawnResume handles child error events and clears phone turn", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "co-res-err-"));
+  const bin = "no-such-claude-pulse-binary-xyz";
+  const events = [];
+  await new Promise((resolve) => {
+    spawnResume({
+      sessionId: "sess-err-1",
+      cwd: dir,
+      mode: "default",
+      text: "x",
+      claudeBin: bin,
+      stateDir: join(dir, "state"),
+      showTerminal: false,
+      onSpawnError: () => events.push("error"),
+      onStart: () => events.push("start"),
+      onExit: (id, code) => {
+        events.push(`exit:${id}:${code}`);
+        resolve();
+      },
+    });
+  });
+  assert.deepEqual(events, ["error", "exit:sess-err-1:1"]);
+  assert.equal(isPhoneTurn("sess-err-1"), false);
+});
+
+test("spawnResume times out a hung turn and clears phone turn", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "co-res-timeout-"));
+  const bin = join(dir, "hang.sh");
+  writeFileSync(bin, "#!/bin/sh\nexec sleep 5\n");
+  chmodSync(bin, 0o755);
+  const exits = [];
+  await new Promise((resolve) => {
+    spawnResume({
+      sessionId: "sess-timeout",
+      cwd: dir,
+      mode: "default",
+      text: "x",
+      claudeBin: bin,
+      stateDir: join(dir, "state"),
+      showTerminal: false,
+      turnTimeoutMs: 50,
+      onExit: (id, code) => {
+        exits.push(code);
+        resolve();
+      },
+    });
+  });
+  assert.deepEqual(exits, [124]);
+  assert.equal(isPhoneTurn("sess-timeout"), false);
+});
+
+test("killPhoneTurns kills the active child and clears phoneTurns", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "co-res-kill-"));
+  const bin = join(dir, "hang.sh");
+  writeFileSync(bin, "#!/bin/sh\nexec sleep 5\n");
+  chmodSync(bin, 0o755);
+  let started;
+  const startedPromise = new Promise((resolve) => (started = resolve));
+  const exitPromise = new Promise((resolve) => {
+    spawnResume({
+      sessionId: "sess-kill",
+      cwd: dir,
+      mode: "default",
+      text: "x",
+      claudeBin: bin,
+      stateDir: join(dir, "state"),
+      showTerminal: false,
+      onStart: () => started(),
+      onExit: () => resolve(),
+    });
+  });
+  await startedPromise;
+  assert.equal(isPhoneTurn("sess-kill"), true);
+  assert.equal(killPhoneTurns(), 1);
+  await exitPromise;
+  assert.equal(isPhoneTurn("sess-kill"), false);
 });

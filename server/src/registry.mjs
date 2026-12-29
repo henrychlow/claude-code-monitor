@@ -1,33 +1,86 @@
-import { readFileSync, statSync, readdirSync } from "node:fs";
-import { basename, join } from "node:path";
+import { readFileSync, statSync, readdirSync, realpathSync, lstatSync } from "node:fs";
+import { basename, join, resolve, sep } from "node:path";
 import { summarizeTranscript } from "./transcript.mjs";
 import { findTranscript } from "./agents.mjs";
+import { isValidSessionId } from "./ids.mjs";
+
+const PERMISSION_MODES = new Set(["default", "acceptEdits", "plan", "bypassPermissions", "dontAsk"]);
+
+function isExistingDirectory(path) {
+  if (typeof path !== "string" || !path) return false;
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+function isFiniteNumber(v) {
+  return typeof v === "number" && Number.isFinite(v) && v >= 0;
+}
 
 export class Registry {
-  constructor({ projectsDir, agents, actions, queue, isPhoneTurn = () => false, now = Date.now, windowMs = 30 * 60_000 }) {
+  constructor({
+    projectsDir,
+    agents,
+    actions,
+    queue,
+    isPhoneTurn = () => false,
+    phoneTurnIds = () => [],
+    now = Date.now,
+    windowMs = 30 * 60_000,
+  }) {
     this.projectsDir = projectsDir;
     this.agents = agents;
     this.actions = actions;
     this.queue = queue;
     this.isPhoneTurn = isPhoneTurn;
+    this.phoneTurnIds = phoneTurnIds;
     this.now = now;
     this.windowMs = windowMs;
     this.agentList = [];
+    this.agentsFresh = false;
     this.hooks = new Map();
     this.cache = new Map();
   }
 
+  isTranscriptPathAllowed(candidate) {
+    if (typeof candidate !== "string" || !candidate) return false;
+    const root = resolve(this.projectsDir);
+    const full = resolve(candidate);
+    const inside = (child, parent) => child === parent || child.startsWith(parent + sep);
+    if (!inside(full, root) || full === root) return false;
+    try {
+      const realRoot = realpathSync(root);
+      const realFull = realpathSync(full);
+      return inside(realFull, realRoot) && realFull !== realRoot;
+    } catch {
+      // Nonexistent paths may be registered before Claude writes them; existing links must resolve inside too.
+      try {
+        lstatSync(full);
+        return false;
+      } catch (e) {
+        return e?.code === "ENOENT";
+      }
+    }
+  }
+
   registerHook(sessionId, stdin = {}) {
-    if (!sessionId) return;
+    if (!isValidSessionId(sessionId) || !stdin || typeof stdin !== "object" || Array.isArray(stdin)) return;
     const h = this.hooks.get(sessionId) ?? { permissionMode: "default" };
-    if (stdin.transcript_path) h.transcriptPath = stdin.transcript_path;
-    if (stdin.cwd) h.cwd = stdin.cwd;
+    if (typeof stdin.transcript_path === "string" && this.isTranscriptPathAllowed(stdin.transcript_path)) {
+      h.transcriptPath = stdin.transcript_path;
+    }
+    if (typeof stdin.cwd === "string" && isExistingDirectory(stdin.cwd)) h.cwd = stdin.cwd;
     if (stdin.context_window) {
       const cw = stdin.context_window;
-      h.contextWindow = typeof cw === "number" ? cw : (cw.context_window_size ?? null);
+      const value = typeof cw === "number" ? cw : (cw && typeof cw === "object" ? cw.context_window_size : null);
+      if (isFiniteNumber(value)) h.contextWindow = value;
     }
-    if (stdin.permission_mode) h.permissionMode = stdin.permission_mode;
-    if (stdin.model) h.model = stdin.model;
+    if (typeof stdin.permission_mode === "string" && PERMISSION_MODES.has(stdin.permission_mode)) {
+      h.permissionMode = stdin.permission_mode;
+    }
+    if (typeof stdin.model === "string" && stdin.model) h.model = stdin.model;
     this.hooks.set(sessionId, h);
   }
 
@@ -49,7 +102,19 @@ export class Registry {
   }
 
   async refresh() {
-    this.agentList = await this.agents();
+    let nextAgents = null;
+    try {
+      nextAgents = await this.agents();
+    } catch {
+      nextAgents = null;
+    }
+    if (Array.isArray(nextAgents)) {
+      this.agentList = nextAgents;
+      this.agentsFresh = true;
+    } else {
+      // Keep the last known list; null means the probe failed, not that no sessions exist.
+      this.agentsFresh = false;
+    }
     this.summaries = new Map();
     for (const id of this.candidateIds()) {
       const s = await this.summary(id);
@@ -62,6 +127,8 @@ export class Registry {
       ...this.agentList.map((a) => a.sessionId),
       ...this.hooks.keys(),
       ...this.actions.list().map((a) => a.sessionId),
+      ...(this.queue.keys?.() ?? []),
+      ...(this.phoneTurnIds?.() ?? []),
       ...this.recentTranscriptIds(),
     ]);
   }
@@ -121,7 +188,7 @@ export class Registry {
     const summary = this.summaries?.get(id) ?? (await this.summary(id));
     const pending = this.actions.forSession(id);
     const queue = this.queue.list(id);
-    const phoneTurn = this.isPhoneTurn(id);
+    const phoneTurn = this.isPhoneTurn(id) || (this.phoneTurnIds?.() ?? []).includes(id);
     const lastActivity = summary?.lastActivity ?? null;
     const recent = lastActivity && this.now() - Date.parse(lastActivity) <= this.windowMs;
     if (includeOutside) {
@@ -213,6 +280,10 @@ export class Registry {
   }
 
   activeCount() {
-    return this.agentList.filter((a) => a.status === "busy" || a.status === "waiting").length + this.actions.list().length;
+    return (
+      this.agentList.filter((a) => a.status === "busy" || a.status === "waiting").length +
+      this.actions.list().length +
+      (this.phoneTurnIds?.() ?? []).length
+    );
   }
 }

@@ -20,7 +20,7 @@ docs/      Design spec and implementation plans
 - The server reads `~/.claude/projects/*/*.jsonl` transcripts and polls `claude agents --json` for live sessions.
 - Phone prompts are queued and run with `claude -p --resume <session-id> --output-format stream-json` (prompt on stdin); queued prompts persist in `~/.claude-pulse/queues.json`. Each phone turn also opens a live Terminal window on the Mac tailing the turn log (`~/.claude-pulse/turns/*.log`), so you can watch Claude work from the computer; set `CLAUDE_PULSE_SHOW_TERMINAL=0` to disable the window.
 - The app holds an SSE stream in a foreground service for notifications.
-- Server binds only to the Mac's Tailscale IP (default `<tailscale-ip>:8765`); all phone routes need the shared token from `~/.claude-pulse/token`. Hook routes are accepted only from local addresses.
+- Server binds only to the Mac's Tailscale IP (default `<tailscale-ip>:8765`); all phone routes need the shared token from `~/.claude-pulse/token` as `Authorization: Bearer <token>` (cookies are not accepted). Hook routes are accepted only from local addresses and also require the same bearer token, which the hook scripts read from `~/.claude-pulse/token`; browser `Origin`/`Referer` requests to hook routes are rejected.
 
 ## Setup
 
@@ -37,6 +37,7 @@ cd android && JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Content
 
 # install hooks globally for all Claude Code sessions on this Mac
 node server/install-hooks.mjs install     # undo: node server/install-hooks.mjs uninstall
+# upgrading from a pre-hook-auth version: re-run install once (see Hook auth migration below)
 
 # start the server at login (LaunchAgent) + auto caffeinate while sessions are active
 bash server/install.sh install            # undo: bash server/install.sh uninstall
@@ -50,6 +51,10 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 The debug APK is built to `android/app/build/outputs/apk/debug/app-debug.apk` (application id `com.henry.claudepulse`).
 
 In the app: **Settings** → Server URL `http://<tailscale-ip>:8765`, paste the token from `~/.claude-pulse/token`, **Test connection**, **Enable monitoring** (allow notifications; exempt the app from battery optimization). Keep the Tailscale VPN on.
+
+### Hook auth migration
+
+Hook routes now require `Authorization: Bearer <token>` in addition to the local-address check. `server/hooks/post.mjs` reads the token from `~/.claude-pulse/token` (mode `0600`; `CLAUDE_PULSE_STATE_DIR` is honored) and sends it automatically, so no token is stored in `~/.claude/settings.json`. Existing installed hook commands point at the updated scripts and keep working once the new server is running with the token file; re-run `node server/install-hooks.mjs install` once to refresh/migrate hook entries (it idempotently replaces both legacy and current paths). If you call a hook route manually, pass `Authorization: Bearer $(cat ~/.claude-pulse/token)` and no browser `Origin`/`Referer` header.
 
 ## Configuration (server env vars)
 
@@ -67,7 +72,9 @@ The launcher icon is an adaptive vector icon (no PNG assets): a soft-blue pulse 
 ## Notes / Decisions
 
 - Native Android app instead of a PWA: plain HTTP to the tailnet IP is already encrypted by Tailscale's WireGuard tunnel, and a foreground service replaces Web Push.
-- Token is generated once into `~/.claude-pulse/token` (mode `0600`) and never printed to non-TTY logs; it is never committed to the repo.
+- Token is generated once into `~/.claude-pulse/token` (mode `0600`, state dir `0700`); empty token files fail startup loudly and loose permissions are repaired on load. The token is never printed to non-TTY logs and never committed to the repo. `queues.json`, turn logs and `.command` files are `0600`.
+- Hook permissions/transcripts are validated: `permission_mode` is allowlisted, `transcript_path` must stay under `CLAUDE_PULSE_PROJECTS_DIR`, and `cwd` must be an existing directory. Phone-triggered turns never pass `--permission-mode bypassPermissions` (they fall back to `default` so approvals stay visible on the phone).
+- If `claude agents --json` fails, the server keeps the last known agent list and pauses queued/direct spawning until a fresh probe succeeds; queued prompts remain persisted and visible instead of being lost.
 - No dollar-cost estimate — only tokens (input/output/cache read/write) and context fill.
 - Only `server/src/transcript.mjs` parses transcript JSONL; that format is internal to Claude Code and may change on upgrades.
 - Hook timeout is 300 s in settings; the server waits 280 s.

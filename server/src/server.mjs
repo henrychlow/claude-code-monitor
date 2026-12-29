@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { execFileSync, spawn } from "node:child_process";
@@ -7,7 +7,7 @@ import { listAgents } from "./agents.mjs";
 import { ActionStore } from "./actions.mjs";
 import { PromptQueue } from "./queue.mjs";
 import { Registry } from "./registry.mjs";
-import { spawnResume, isPhoneTurn } from "./resume.mjs";
+import { spawnResume, isPhoneTurn, phoneTurnIds, killPhoneTurns } from "./resume.mjs";
 import { createServer } from "./http.mjs";
 
 function resolveHost() {
@@ -30,35 +30,72 @@ const token = await loadOrCreateToken(STATE_DIR);
 const startupMsg = startupTokenMessage({ fresh, token, stateDir: STATE_DIR, isTTY: !!process.stdout.isTTY });
 if (startupMsg) console.log(startupMsg);
 try {
-  mkdirSync(STATE_DIR, { recursive: true });
-  writeFileSync(join(STATE_DIR, "host"), HOST);
-  writeFileSync(join(STATE_DIR, "port"), String(PORT));
+  mkdirSync(STATE_DIR, { recursive: true, mode: 0o700 });
+  chmodSync(STATE_DIR, 0o700);
+  for (const [name, value] of [["host", HOST], ["port", String(PORT)]]) {
+    const file = join(STATE_DIR, name);
+    writeFileSync(file, value, { mode: 0o600 });
+    chmodSync(file, 0o600);
+  }
 } catch {}
 
 const actions = new ActionStore({ waitMs: 280_000 });
 const queue = new PromptQueue({ file: join(STATE_DIR, "queues.json") });
-const registry = new Registry({ projectsDir: PROJECTS_DIR, agents: () => listAgents(), actions, queue, isPhoneTurn });
-const server = createServer({ token, hostIp: HOST, registry, actions, queue, spawnResume, isPhoneTurn });
+const registry = new Registry({
+  projectsDir: PROJECTS_DIR,
+  agents: () => listAgents(),
+  actions,
+  queue,
+  isPhoneTurn,
+  phoneTurnIds,
+});
+let stopping = false;
+const server = createServer({
+  token,
+  hostIp: HOST,
+  registry,
+  actions,
+  queue,
+  spawnResume,
+  isPhoneTurn,
+  isShuttingDown: () => stopping,
+});
 
 let caff = null;
 function updateCaffeinate() {
-  const need = registry.activeCount() > 0 || actions.list().length > 0;
+  const need = !stopping && (registry.activeCount() > 0 || actions.list().length > 0);
   if (need && !caff) {
-    caff = spawn("caffeinate", ["-i"], { stdio: "ignore" });
-    caff.on("exit", () => (caff = null));
+    try {
+      const child = spawn("caffeinate", ["-i"], { stdio: "ignore" });
+      caff = child;
+      child.on("error", () => {
+        if (caff === child) caff = null;
+      });
+      child.on("exit", () => {
+        if (caff === child) caff = null;
+      });
+    } catch {
+      caff = null;
+    }
   } else if (!need && caff) {
-    caff.kill();
+    const child = caff;
     caff = null;
+    try {
+      child.kill();
+    } catch {}
   }
 }
 
 let refreshing = false;
+let tickTimer = null;
 async function tick() {
-  if (refreshing) return;
+  if (refreshing || stopping) return;
   refreshing = true;
   try {
     await registry.refresh();
-    for (const s of (await registry.snapshot()).sessions) if (s.queue.length) server.flush(s.id);
+    if (registry.agentsFresh) {
+      for (const s of (await registry.snapshot()).sessions) if (s.queue.length) server.flush(s.id);
+    }
     updateCaffeinate();
     server.notify();
   } catch (e) {
@@ -72,10 +109,17 @@ server.listen(PORT, HOST, () => {
   console.log(`Claude Pulse listening on http://${HOST}:${PORT}`);
   tick();
 });
-setInterval(tick, 2000);
+tickTimer = setInterval(tick, 2000);
 
-function stop() {
-  if (caff) caff.kill();
+async function stop() {
+  if (stopping) return;
+  stopping = true;
+  clearInterval(tickTimer);
+  for (const action of actions.list()) actions.cancel(action.id);
+  await new Promise((resolve) => setImmediate(resolve));
+  killPhoneTurns("SIGTERM");
+  setTimeout(() => killPhoneTurns("SIGKILL"), 500).unref();
+  updateCaffeinate();
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 1000).unref();
 }

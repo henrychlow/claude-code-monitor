@@ -72,6 +72,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -110,6 +111,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.henry.claudepulse.ActionViewModel
 import com.henry.claudepulse.Activity
 import com.henry.claudepulse.ApiException
 import com.henry.claudepulse.Option
@@ -117,9 +119,12 @@ import com.henry.claudepulse.Pending
 import com.henry.claudepulse.QueuedPrompt
 import com.henry.claudepulse.Repository
 import com.henry.claudepulse.Session
-import com.henry.claudepulse.buildAnswers
-import com.henry.claudepulse.canSubmit
+import com.henry.claudepulse.buildAnswersByIndex
+import com.henry.claudepulse.canSubmitByIndex
+import com.henry.claudepulse.decisionKey
+import com.henry.claudepulse.loadErrorText
 import com.henry.claudepulse.mergeSession
+import com.henry.claudepulse.queueErrorText
 import com.henry.claudepulse.visiblePending
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -130,44 +135,57 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 
 private const val ToolPreviewLimit = 3000
+private const val MaxSavedDraftChars = 8_000
 private val PrettyJson = Json { prettyPrint = true }
 private val StringSetSaver = Saver<Set<String>, ArrayList<String>>(
     save = { ArrayList(it) },
     restore = { it.toSet() },
 )
+// Large prompts are intentionally not written to saved instance state (TransactionTooLargeException guard).
+private val DraftSaver = Saver<String, String>(
+    save = { if (it.length <= MaxSavedDraftChars) it else null },
+    restore = { it },
+)
 
-private fun loadErrorText(e: Throwable): String = when {
-    e is ApiException && e.code == 401 -> "Token was rejected. Check Settings."
-    e is ApiException && e.code == 404 -> "Session not found."
-    else -> e.shortMessage("Couldn't load session.")
-}
+private data class QuestionDraft(
+    val picks: Map<Int, Set<Int>> = emptyMap(),
+    val other: Map<Int, String> = emptyMap(),
+)
 
-private fun decisionErrorText(e: Throwable): String = when {
-    e is ApiException && e.code == 401 -> "Token was rejected. Check Settings."
-    e is ApiException && e.code == 404 -> "This request expired or was already answered."
-    e is ApiException && e.code == 400 -> "The server rejected that answer."
-    else -> e.shortMessage("Couldn't send your answer.")
-}
-
-private fun promptErrorText(e: Throwable): String = when {
-    e is ApiException && e.code == 401 -> "Token was rejected. Check Settings."
-    e is ApiException && e.code == 404 -> "Session no longer exists."
-    e is ApiException && e.code == 409 -> "Session folder is unknown, so the prompt can't start."
-    e is ApiException && e.code == 413 -> "Prompt is too large."
-    else -> e.shortMessage("Couldn't send prompt.")
-}
-
-private fun queueErrorText(e: Throwable): String = when {
-    e is ApiException && e.code == 404 -> "That queued prompt was already sent or removed."
-    e is ApiException && e.code == 401 -> "Token was rejected."
-    else -> e.shortMessage("Couldn't remove queued prompt.")
-}
+private val QuestionDraftSaver = Saver<QuestionDraft, ArrayList<String>>(
+    save = { draft ->
+        val out = ArrayList<String>()
+        for ((qi, sel) in draft.picks) {
+            if (sel.isNotEmpty()) out.add("p:$qi:${sel.sorted().joinToString(",")}")
+        }
+        for ((qi, txt) in draft.other) {
+            if (txt.isNotEmpty()) out.add("o:$qi:$txt")
+        }
+        if (out.sumOf { it.length } > MaxSavedDraftChars) null else out
+    },
+    restore = { list ->
+        var picks = emptyMap<Int, Set<Int>>()
+        var other = emptyMap<Int, String>()
+        for (line in list) {
+            val parts = line.split(":", limit = 3)
+            if (parts.size < 3) continue
+            val qi = parts[1].toIntOrNull() ?: continue
+            when (parts[0]) {
+                "p" -> picks = picks + (qi to parts[2].split(",").mapNotNull { it.toIntOrNull() }.toSet())
+                "o" -> other = other + (qi to parts[2])
+            }
+        }
+        QuestionDraft(picks, other)
+    },
+)
 
 @Composable
 fun MinimalSessionScreen(
     sessionId: String,
     live: Session?,
     repo: Repository,
+    actions: ActionViewModel,
+    connection: String,
     onBack: () -> Unit,
     pull: Animatable<Float, AnimationVector1D>,
     maxPull: Float = Float.MAX_VALUE,
@@ -176,20 +194,29 @@ fun MinimalSessionScreen(
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val clipboard = LocalClipboardManager.current
+    val liveConnection = connection == "live"
+    val decisionInFlight by actions.decisionInFlight.collectAsState()
+    val decisionErrors by actions.decisionErrors.collectAsState()
+    val resolvedActions by actions.resolvedActions.collectAsState()
+    val promptInFlight by actions.promptInFlight.collectAsState()
+    val promptOutcomes by actions.promptOutcomes.collectAsState()
+    val revisions by actions.revisions.collectAsState()
+    val sending = sessionId in promptInFlight
+    val revision = revisions[sessionId] ?: 0
+
     var detail by remember(sessionId) { mutableStateOf<Session?>(null) }
     var loadError by remember(sessionId) { mutableStateOf<String?>(null) }
+    var refreshError by remember(sessionId) { mutableStateOf<String?>(null) }
+    var hasLoaded by remember(sessionId) { mutableStateOf(false) }
     var loadAttempt by rememberSaveable(sessionId) { mutableIntStateOf(0) }
     var refreshTick by rememberSaveable(sessionId) { mutableIntStateOf(0) }
-    var draft by rememberSaveable(sessionId) { mutableStateOf("") }
+    var draft by rememberSaveable(sessionId, stateSaver = DraftSaver) { mutableStateOf("") }
     var feedbackText by rememberSaveable(sessionId) { mutableStateOf("") }
     var feedbackError by rememberSaveable(sessionId) { mutableStateOf(false) }
-    var sending by remember(sessionId) { mutableStateOf(false) }
     var removingQueuedId by remember(sessionId) { mutableStateOf<String?>(null) }
     // Expansion state is keyed by stable activity content identities, not list indices.
     var openGroups by rememberSaveable(sessionId, stateSaver = StringSetSaver) { mutableStateOf(emptySet<String>()) }
     var collapsedItems by rememberSaveable(sessionId, stateSaver = StringSetSaver) { mutableStateOf(emptySet<String>()) }
-    // Optimistic hides so a successful REST action doesn't linger while SSE/detail lag behind.
-    var resolvedActionIds by rememberSaveable(sessionId, stateSaver = StringSetSaver) { mutableStateOf(emptySet<String>()) }
     var removedQueueIds by rememberSaveable(sessionId, stateSaver = StringSetSaver) { mutableStateOf(emptySet<String>()) }
 
     fun toast(msg: String) {
@@ -202,26 +229,9 @@ fun MinimalSessionScreen(
     fun sendPrompt() {
         val text = draft.trim()
         if (text.isEmpty() || sending) return
-        sending = true
         feedbackText = ""
         feedbackError = false
-        scope.launch {
-            try {
-                val queued = repo.prompt(sessionId, text)
-                if (draft.trim() == text) draft = ""
-                feedbackText = if (queued) "Queued for the next turn." else "Sent to Claude."
-                feedbackError = false
-                refreshTick += 1
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                // Draft stays in the field, so a failed send is never lost.
-                feedbackText = promptErrorText(e)
-                feedbackError = true
-            } finally {
-                sending = false
-            }
-        }
+        actions.sendPrompt(repo, sessionId, text)
     }
 
     fun removeQueued(qid: String) {
@@ -247,23 +257,47 @@ fun MinimalSessionScreen(
         }
     }
 
+    // Coalesce streaming updates: wait for a quiet 300ms before refetching the full detail.
     LaunchedEffect(
         sessionId,
         loadAttempt,
         refreshTick,
+        revision,
         live?.status,
+        live?.lastActivity,
         live?.pending,
         live?.queue,
-        live?.lastActivity,
         live?.activity?.size,
+        live?.startedAt,
+        live?.turnStartedAt,
     ) {
+        if (hasLoaded) delay(300)
         try {
             detail = repo.session(sessionId)
             loadError = null
+            refreshError = null
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            if (detail == null) loadError = loadErrorText(e)
+            val message = loadErrorText(e)
+            if (detail == null) loadError = message
+            refreshError = message
+        }
+        hasLoaded = true
+    }
+
+    val outcome = promptOutcomes[sessionId]
+    LaunchedEffect(outcome) {
+        if (outcome != null) {
+            if (outcome.error == null) {
+                if (draft.trim() == outcome.text) draft = ""
+                feedbackText = if (outcome.queued) "Queued for the next turn." else "Sent to Claude."
+                feedbackError = false
+            } else {
+                feedbackText = outcome.error ?: "Couldn't send prompt."
+                feedbackError = true
+            }
+            actions.consumePromptOutcome(sessionId)
         }
     }
 
@@ -323,10 +357,11 @@ fun MinimalSessionScreen(
                             }
                             val status = s?.status
                             if (status != null) {
-                                val tint = sessionStatusColor(status)
+                                val tint = if (liveConnection) sessionStatusColor(status) else GlassMuted
+                                val pulse = liveConnection && (status == "working" || status == "waiting")
                                 Spacer(Modifier.width(8.dp))
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    PulsingDot(tint, pulse = status == "working" || status == "waiting", animated = true)
+                                    PulsingDot(tint, pulse = pulse, animated = true)
                                     Spacer(Modifier.width(8.dp))
                                     Text(sessionStatusLabel(status), fontSize = 12.sp, color = tint, maxLines = 1)
                                 }
@@ -379,6 +414,8 @@ fun MinimalSessionScreen(
                             actionLabel = "Retry",
                             onAction = {
                                 loadError = null
+                                refreshError = null
+                                hasLoaded = false
                                 loadAttempt += 1
                             },
                         )
@@ -397,7 +434,7 @@ fun MinimalSessionScreen(
             val acts = session.activity
             val keys = remember(acts) { activityKeys(acts) }
             val grouped = remember(acts) { promptGroups(acts) }
-            val pending = visiblePending(session.pending).filter { it.id !in resolvedActionIds }
+            val pending = visiblePending(session.pending).filter { decisionKey(sessionId, it.id) !in resolvedActions }
             val stackedStats = LocalConfiguration.current.screenWidthDp < 340 ||
                 LocalDensity.current.fontScale >= 1.3f
             val itemFadeIn: FiniteAnimationSpec<Float> =
@@ -412,20 +449,34 @@ fun MinimalSessionScreen(
                 contentPadding = PaddingValues(horizontal = Gutter, vertical = ItemGap),
                 verticalArrangement = Arrangement.spacedBy(ItemGap),
             ) {
-                item(key = "info") { MinimalInfoRow(session) }
+                if (connection != "live" || refreshError != null) {
+                    item(key = "session-banner") {
+                        SessionConnectionBanner(
+                            connection = connection,
+                            refreshError = refreshError,
+                            onRetry = {
+                                refreshError = null
+                                hasLoaded = false
+                                loadAttempt += 1
+                            },
+                        )
+                    }
+                }
+                item(key = "info") { MinimalInfoRow(session, liveConnection) }
                 item(key = "stats") { MinimalStats(session, stackedStats) }
                 items(pending, key = { "pending:${it.id}" }) { p ->
+                    val key = decisionKey(sessionId, p.id)
                     MinimalPendingCard(
                         p = p,
+                        busyChoice = decisionInFlight[key].orEmpty(),
+                        decisionError = decisionErrors[key].orEmpty(),
                         modifier = Modifier.animateItem(
                             fadeInSpec = itemFadeIn,
                             placementSpec = itemPlacement,
                             fadeOutSpec = itemFadeOut,
                         ),
-                        onDecision = { actionId, dec, answers -> repo.decision(sessionId, actionId, dec, answers) },
-                        onSettled = { actionId, succeeded ->
-                            if (succeeded) resolvedActionIds = resolvedActionIds + actionId
-                            refreshTick += 1
+                        onDecide = { choice, decision, answers ->
+                            actions.decide(repo, sessionId, p.id, choice, decision, answers)
                         },
                         onCopy = copyText,
                     )
@@ -597,6 +648,63 @@ private fun PullDownNotch(
 }
 
 @Composable
+private fun SessionConnectionBanner(
+    connection: String,
+    refreshError: String?,
+    onRetry: () -> Unit,
+) {
+    val offline = connection.startsWith("offline") || connection == "disconnected"
+    val title = when {
+        connection.startsWith("offline") -> "Offline — showing cached session state"
+        connection == "disconnected" -> "Disconnected — showing cached session state"
+        connection == "reconnecting" -> "Reconnecting — session state may be stale"
+        connection == "connecting" -> "Connecting — session state may be stale"
+        connection == "no token" -> "No token — showing cached session state"
+        refreshError != null -> "Couldn't refresh session"
+        else -> "Session state may be stale"
+    }
+    val detail = when {
+        connection.startsWith("offline") -> {
+            val base = connection.removePrefix("offline:").trim().ifEmpty { "Connection failed." }
+            if (refreshError != null) "$base $refreshError" else "$base Retrying automatically."
+        }
+        connection == "disconnected" -> "Connection stopped. Open Settings to reconnect."
+        connection == "no token" -> "Add your token in Settings to reconnect."
+        connection == "reconnecting" || connection == "connecting" -> "Showing the last known state."
+        else -> refreshError.orEmpty()
+    }
+    val danger = offline || refreshError != null
+    val color = if (danger) GlassDanger else GlassAccent
+    val pulse = connection == "reconnecting" || connection == "connecting"
+    GlassSurface(
+        shape = RoundedCornerShape(16.dp),
+        strong = danger,
+        contentPadding = PaddingValues(horizontal = CardPad, vertical = 12.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            PulsingDot(color, pulse = pulse, size = 8, animated = true)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (danger) GlassDanger else GlassText,
+                )
+                if (detail.isNotBlank()) {
+                    Text(detail, fontSize = 11.sp, color = GlassMuted, lineHeight = 15.sp)
+                }
+            }
+            if (refreshError != null) {
+                Spacer(Modifier.width(8.dp))
+                GlassTextButton("Retry", onRetry, color = GlassAccent)
+            }
+        }
+    }
+}
+
+@Composable
 private fun MinimalCard(
     modifier: Modifier = Modifier,
     strong: Boolean = false,
@@ -615,8 +723,8 @@ private fun MinimalCard(
 }
 
 @Composable
-private fun MinimalInfoRow(s: Session) {
-    val active = s.status == "working" || s.status == "waiting"
+private fun MinimalInfoRow(s: Session, liveConnection: Boolean) {
+    val active = liveConnection && (s.status == "working" || s.status == "waiting")
     val turnAnchor = parseIso(s.turnStartedAt)
     val startedAnchor = parseIso(s.startedAt)
     FlowRow(
@@ -774,16 +882,17 @@ private fun ExpiryText(expiresAt: String) {
 @Composable
 private fun MinimalPendingCard(
     p: Pending,
+    busyChoice: String,
+    decisionError: String,
     modifier: Modifier = Modifier,
-    onDecision: suspend (String, String?, Map<String, String>?) -> Unit,
-    onSettled: (String, Boolean) -> Unit,
+    onDecide: (String, String?, Map<String, String>?) -> Unit,
     onCopy: (String) -> Unit,
 ) {
     val expired = rememberExpiryState(p.expiresAt)
     if (p.kind == "permission") {
-        MinimalPermissionCard(p, expired, modifier, onDecision, onSettled, onCopy)
+        MinimalPermissionCard(p, expired, busyChoice, decisionError, modifier, onDecide, onCopy)
     } else {
-        MinimalQuestionCard(p, expired, modifier, onDecision, onSettled)
+        MinimalQuestionCard(p, expired, busyChoice, decisionError, modifier, onDecide)
     }
 }
 
@@ -791,14 +900,12 @@ private fun MinimalPendingCard(
 private fun MinimalPermissionCard(
     p: Pending,
     expired: Boolean,
+    busyChoice: String,
+    decisionError: String,
     modifier: Modifier,
-    onDecision: suspend (String, String?, Map<String, String>?) -> Unit,
-    onSettled: (String, Boolean) -> Unit,
+    onDecide: (String, String?, Map<String, String>?) -> Unit,
     onCopy: (String) -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
-    var busyChoice by remember(p.id) { mutableStateOf("") }
-    var decisionError by remember(p.id) { mutableStateOf("") }
     var showAll by rememberSaveable(p.id) { mutableStateOf(false) }
     val pretty = remember(p.toolInput) {
         val el = p.toolInput
@@ -812,20 +919,7 @@ private fun MinimalPermissionCard(
 
     fun decide(choice: String, decision: String) {
         if (!canAct) return
-        busyChoice = choice
-        decisionError = ""
-        scope.launch {
-            try {
-                onDecision(p.id, decision, null)
-                onSettled(p.id, true)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                busyChoice = ""
-                decisionError = decisionErrorText(e)
-                onSettled(p.id, false)
-            }
-        }
+        onDecide(choice, decision, null)
     }
 
     MinimalCard(strong = true, modifier = modifier) {
@@ -906,61 +1000,43 @@ private fun MinimalPermissionCard(
 private fun MinimalQuestionCard(
     p: Pending,
     expired: Boolean,
+    busyChoice: String,
+    decisionError: String,
     modifier: Modifier,
-    onDecision: suspend (String, String?, Map<String, String>?) -> Unit,
-    onSettled: (String, Boolean) -> Unit,
+    onDecide: (String, String?, Map<String, String>?) -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
-    var picks by remember(p.id) { mutableStateOf<Map<String, Set<String>>>(emptyMap()) }
-    var other by remember(p.id) { mutableStateOf<Map<String, String>>(emptyMap()) }
-    var busyChoice by remember(p.id) { mutableStateOf("") }
-    var decisionError by remember(p.id) { mutableStateOf("") }
+    var draft by rememberSaveable(p.id, stateSaver = QuestionDraftSaver) { mutableStateOf(QuestionDraft()) }
     val canInteract = !expired && busyChoice.isEmpty()
-    val canSend = canInteract && canSubmit(p.questions, picks, other)
+    val canSend = canInteract && canSubmitByIndex(p.questions, draft.picks, draft.other)
 
     fun submit() {
         if (!canSend) return
-        busyChoice = "submit"
-        decisionError = ""
-        val answers = buildAnswers(p.questions, picks, other)
-        scope.launch {
-            try {
-                onDecision(p.id, null, answers)
-                onSettled(p.id, true)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                busyChoice = ""
-                decisionError = decisionErrorText(e)
-                onSettled(p.id, false)
-            }
-        }
+        onDecide("submit", null, buildAnswersByIndex(p.questions, draft.picks, draft.other))
     }
 
     MinimalCard(strong = true, modifier = modifier) {
         Text("Question", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = GlassAccent2)
-        for (q in p.questions) {
+        p.questions.forEachIndexed { qi, q ->
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (q.header.isNotBlank()) Text(q.header, fontSize = 11.sp, color = GlassMuted)
                 Text(q.question, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = GlassText, lineHeight = 20.sp)
                 if (q.options.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        for (opt in q.options) {
+                        q.options.forEachIndexed { oi, opt ->
                             MinimalOptionRow(
                                 opt = opt,
                                 multi = q.multiSelect,
-                                selected = opt.label in picks[q.question].orEmpty(),
+                                selected = oi in draft.picks[qi].orEmpty(),
                                 enabled = canInteract,
                                 onToggle = { nowSelected ->
                                     if (canInteract) {
-                                        if (q.multiSelect) {
-                                            val cur = picks[q.question].orEmpty()
-                                            val next = if (nowSelected) cur + opt.label else cur - opt.label
-                                            picks = picks + (q.question to next)
+                                        val cur = draft.picks[qi].orEmpty()
+                                        val next = if (q.multiSelect) {
+                                            if (nowSelected) cur + oi else cur - oi
                                         } else {
-                                            picks = picks + (q.question to setOf(opt.label))
+                                            setOf(oi)
                                         }
-                                        other = other - q.question
+                                        draft = draft.copy(picks = draft.picks + (qi to next))
                                     }
                                 },
                             )
@@ -968,12 +1044,9 @@ private fun MinimalQuestionCard(
                     }
                 }
                 OutlinedTextField(
-                    value = other[q.question].orEmpty(),
+                    value = draft.other[qi].orEmpty(),
                     onValueChange = {
-                        if (canInteract) {
-                            other = other + (q.question to it)
-                            if (it.isNotBlank()) picks = picks - q.question
-                        }
+                        if (canInteract) draft = draft.copy(other = draft.other + (qi to it))
                     },
                     label = { Text(if (p.questions.size > 1) "Other answer" else "Other", fontSize = 12.sp) },
                     placeholder = { Text("Type an answer", fontSize = 12.sp, color = GlassMuted) },

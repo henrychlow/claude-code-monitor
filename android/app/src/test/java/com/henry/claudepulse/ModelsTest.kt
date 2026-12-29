@@ -80,12 +80,23 @@ class ModelsTest {
         assertEquals(20L, merged.usage.input)
         assertEquals(200L, merged.context.tokens)
         assertEquals("2026-12-29T09:00:00Z", merged.startedAt)
-        assertEquals("2026-12-29T10:00:00Z", merged.turnStartedAt)
+        assertEquals(null, merged.turnStartedAt)
+
+        val newerAnchors = live.copy(
+            startedAt = "2026-12-29T08:30:00Z",
+            turnStartedAt = "2026-12-29T10:04:00Z",
+        )
+        val anchored = mergeSession(detail, newerAnchors, "s1")!!
+        assertEquals("2026-12-29T08:30:00Z", anchored.startedAt)
+        assertEquals("2026-12-29T10:04:00Z", anchored.turnStartedAt)
 
         val olderLive = live.copy(lastActivity = "2026-12-29T09:59:00Z", activity = listOf(Activity(text = "ignored")))
         val kept = mergeSession(detail, olderLive, "s1")!!
         assertEquals(listOf("old"), kept.activity.map { it.text })
-        assertEquals(10L, kept.usage.input)
+        assertEquals(20L, kept.usage.input)
+        assertEquals(200L, kept.context.tokens)
+        assertEquals("2026-12-29T10:00:00Z", kept.lastActivity)
+        assertEquals(null, kept.turnStartedAt)
         assertEquals("waiting", kept.status)
     }
 }

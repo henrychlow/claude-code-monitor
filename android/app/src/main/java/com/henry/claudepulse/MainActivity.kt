@@ -1,8 +1,10 @@
 package com.henry.claudepulse
 
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -10,7 +12,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -33,7 +34,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,6 +49,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -57,14 +59,15 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.ViewModelProvider
 import com.henry.claudepulse.ui.ArchiveScreen
 import com.henry.claudepulse.ui.AuroraBackground
 import com.henry.claudepulse.ui.GlassAccent
 import com.henry.claudepulse.ui.GlassAccent2
+import com.henry.claudepulse.ui.GlassEase
+import com.henry.claudepulse.ui.GlassEnterMs
 import com.henry.claudepulse.ui.GlassExitEase
 import com.henry.claudepulse.ui.GlassExitMs
-import com.henry.claudepulse.ui.GlassEnterMs
-import com.henry.claudepulse.ui.GlassEase
 import com.henry.claudepulse.ui.GlassQuickMs
 import com.henry.claudepulse.ui.GlassSheetLegacyBottom
 import com.henry.claudepulse.ui.GlassSheetLegacyTop
@@ -83,8 +86,24 @@ import com.henry.claudepulse.ui.frostedBackdropBlur
 import com.henry.claudepulse.ui.rememberReducedMotion
 import kotlinx.coroutines.launch
 
+private const val TAG = "ClaudePulse"
+
+private fun String.sessionIdOrNull(): String? =
+    if (startsWith("session:")) removePrefix("session:").takeIf { it.isNotEmpty() } else null
+
+private fun startMonitoringService(context: Context): Boolean =
+    try {
+        ContextCompat.startForegroundService(context, Intent(context, MonitorService::class.java))
+        true
+    } catch (e: Exception) {
+        // e.g. ForegroundServiceStartNotAllowedException when the app is in the background.
+        Log.w(TAG, "Could not start monitoring service (${e.javaClass.simpleName})")
+        false
+    }
+
 class MainActivity : ComponentActivity() {
     private val deepSession = mutableStateOf<String?>(null)
+    private lateinit var actions: ActionViewModel
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -100,8 +119,9 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             deepSession.value = intent?.getStringExtra("sessionId")
         }
-        val store = SettingsStore(this)
-        setContent { ClaudePulseApp(store, deepSession) }
+        actions = ViewModelProvider(this)[ActionViewModel::class.java]
+        val store = SettingsStore(applicationContext)
+        setContent { ClaudePulseApp(store, deepSession, actions) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -112,49 +132,58 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>) {
+fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>, actions: ActionViewModel) {
     val context = LocalContext.current
-    val repo = remember { Repository(Api({ store.serverUrl }, { store.token })) }
+    val repo = actions.repository
     val snapshot by repo.snapshot.collectAsState()
     val connection by repo.connection.collectAsState()
     val monitoring by MonitorService.running.collectAsState()
     val scope = rememberCoroutineScope()
     var screen by rememberSaveable { mutableStateOf("office") }
-    var sheetId by rememberSaveable { mutableStateOf<String?>(null) }
+    var sheetOrigin by rememberSaveable { mutableStateOf("office") }
+    // Not saveable: restored from screen, so rotation/process death mid-close never reopens the sheet.
+    var sheetId by remember { mutableStateOf(screen.sessionIdOrNull()) }
     var configVersion by rememberSaveable { mutableIntStateOf(0) }
     val config = remember(configVersion) { store.serverUrl to store.token }
 
     LaunchedEffect(config) {
-        if (config.second.isBlank()) {
-            repo.stop()
-            repo.reset()
-            if (MonitorService.running.value) {
-                context.stopService(Intent(context, MonitorService::class.java))
+        when (actions.configure(config)) {
+            RepoConfigResult.RESTARTED -> {
+                if (MonitorService.running.value && config.second.isNotBlank()) {
+                    if (!startMonitoringService(context)) {
+                        context.stopService(Intent(context, MonitorService::class.java))
+                    }
+                }
             }
-        } else {
-            repo.restart(scope)
-            if (MonitorService.running.value) {
-                ContextCompat.startForegroundService(context, Intent(context, MonitorService::class.java))
+            RepoConfigResult.REMOVED -> {
+                if (MonitorService.running.value) {
+                    context.stopService(Intent(context, MonitorService::class.java))
+                }
             }
+            else -> {}
         }
     }
 
     val reducedMotion = rememberReducedMotion()
     val sheetOffset = remember { Animatable(0f) }
     val pull = remember { Animatable(0f) }
-    var sheetHeightPx by remember { mutableFloatStateOf(0f) }
+    // Plain holder: resize/IME frames must not recompose the whole tree or restart sheet animation.
+    val sheetHeight = remember { FloatArray(1) }
+    var heightReady by remember { mutableStateOf(false) }
 
-    fun openSession(id: String) {
+    fun openSession(id: String, origin: String) {
         scope.launch {
             pull.snapTo(0f)
+            val h = sheetHeight[0]
             if (reducedMotion) {
                 sheetOffset.snapTo(0f)
-            } else if (sheetHeightPx > 0f) {
-                sheetOffset.snapTo(sheetHeightPx)
+            } else if (h > 0f) {
+                sheetOffset.snapTo(h)
             } else {
                 // Park off-screen until layout reports the sheet height; avoids a first-frame flash.
                 sheetOffset.snapTo(1_000_000f)
             }
+            sheetOrigin = if (origin == "archive" || origin == "settings") origin else "office"
             sheetId = id
             screen = "session:$id"
         }
@@ -163,12 +192,21 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>) {
     val deep = deepSession.value
     LaunchedEffect(deep) {
         if (deep != null) {
-            if (!(screen == "session:$deep" && sheetId == deep)) openSession(deep)
+            if (!(screen == "session:$deep" && sheetId == deep)) {
+                val origin = when {
+                    screen.startsWith("session:") -> sheetOrigin
+                    screen == "archive" || screen == "settings" -> screen
+                    else -> "office"
+                }
+                openSession(deep, origin)
+            }
             deepSession.value = null
         }
     }
 
-    BackHandler(enabled = screen != "office") { screen = "office" }
+    BackHandler(enabled = screen != "office") {
+        screen = if (screen.startsWith("session:")) sheetOrigin.ifBlank { "office" } else "office"
+    }
 
     MinimalTheme {
         Box(Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.background)) {
@@ -176,22 +214,30 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>) {
             // status-bar strip so the phone's menu bar never overlaps the app UI
             Column(Modifier.fillMaxSize().statusBarsPadding()) {
                 Box(
-                    Modifier.fillMaxWidth().weight(1f).onSizeChanged { sheetHeightPx = it.height.toFloat() },
+                    Modifier.fillMaxWidth().weight(1f).onSizeChanged {
+                        val h = it.height.toFloat()
+                        sheetHeight[0] = h
+                        if (!heightReady && h > 0f) heightReady = true
+                    },
                 ) {
-                    LaunchedEffect(screen, sheetHeightPx, reducedMotion) {
+                    LaunchedEffect(screen, heightReady, reducedMotion) {
                         if (screen.startsWith("session:") && sheetId != null) {
                             if (reducedMotion) {
                                 sheetOffset.snapTo(0f)
-                            } else if (sheetHeightPx > 0f) {
-                                if (sheetOffset.value > sheetHeightPx) sheetOffset.snapTo(sheetHeightPx)
-                                if (sheetOffset.value > 0f) {
-                                    sheetOffset.animateTo(0f, spring(dampingRatio = 0.86f, stiffness = 380f))
+                            } else if (heightReady) {
+                                val h = sheetHeight[0]
+                                if (h > 0f) {
+                                    if (sheetOffset.value > h) sheetOffset.snapTo(h)
+                                    if (sheetOffset.value > 0f) {
+                                        sheetOffset.animateTo(0f, spring(dampingRatio = 0.86f, stiffness = 380f))
+                                    }
                                 }
                             }
                         } else if (!screen.startsWith("session:") && sheetId != null) {
                             val closingId = sheetId
-                            if (!reducedMotion && sheetHeightPx > 0f) {
-                                sheetOffset.animateTo(sheetHeightPx, tween(GlassExitMs, easing = GlassExitEase))
+                            if (!reducedMotion && heightReady) {
+                                val h = sheetHeight[0]
+                                if (h > 0f) sheetOffset.animateTo(h, tween(GlassExitMs, easing = GlassExitEase))
                             }
                             if (sheetId == closingId && !screen.startsWith("session:")) {
                                 // Remove the sheet before resetting offsets so it can't flash at the top.
@@ -218,7 +264,7 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>) {
                             MinimalHomeScreen(
                                 snapshot = snapshot,
                                 connection = connection,
-                                onOpen = { openSession(it) },
+                                onOpen = { openSession(it, "office") },
                                 onArchive = { screen = "archive" },
                                 onSettings = { screen = "settings" },
                                 animateEntrance = !covered,
@@ -228,7 +274,8 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>) {
                         }
                     }
 
-                    // Settings / archive panels
+                    // Settings / archive panels; never interactive/semantic while a sheet is over them.
+                    val panelCovered = sheetId != null
                     AnimatedContent(
                         targetState = panel,
                         transitionSpec = {
@@ -250,20 +297,33 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>) {
                             }
                         },
                         label = "panelTransition",
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().then(
+                            if (panelCovered) {
+                                Modifier
+                                    .clearAndSetSemantics {}
+                                    .pointerInput(Unit) {
+                                        awaitPointerEventScope {
+                                            while (true) {
+                                                awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                                            }
+                                        }
+                                    }
+                            } else {
+                                Modifier
+                            },
+                        ),
                     ) { target ->
                         when (target) {
                             "archive" -> ArchiveScreen(
                                 repo = repo,
-                                onOpen = { openSession(it) },
+                                actions = actions,
+                                onOpen = { openSession(it, "archive") },
                                 onBack = { screen = "office" },
                             )
                             "settings" -> SettingsScreen(
                                 store = store,
                                 monitoring = monitoring,
-                                onStart = {
-                                    ContextCompat.startForegroundService(context, Intent(context, MonitorService::class.java))
-                                },
+                                onStart = { startMonitoringService(context) },
                                 onStop = {
                                     context.stopService(Intent(context, MonitorService::class.java))
                                 },
@@ -384,9 +444,11 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>) {
                                 sessionId = sid,
                                 live = live,
                                 repo = repo,
-                                onBack = { screen = "office" },
+                                actions = actions,
+                                connection = connection,
+                                onBack = { screen = sheetOrigin.ifBlank { "office" } },
                                 pull = pull,
-                                maxPull = sheetHeightPx,
+                                maxPull = sheetHeight[0],
                             )
                         }
                     }

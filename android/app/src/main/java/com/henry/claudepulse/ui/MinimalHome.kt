@@ -144,6 +144,11 @@ fun MinimalHomeScreen(
                     contentPadding = PaddingValues(horizontal = Gutter, vertical = ItemGap),
                     verticalArrangement = Arrangement.spacedBy(ItemGap),
                 ) {
+                    if (connection != "live") {
+                        item(key = "connection-banner") {
+                            HomeConnectionBanner(connection = connection, animated = animated)
+                        }
+                    }
                     itemsIndexed(sessions, key = { _, s -> s.id }) { idx, s ->
                         MinimalSessionCard(
                             s = s,
@@ -210,21 +215,77 @@ private fun HomeConnectionState(
 }
 
 @Composable
+private fun HomeConnectionBanner(connection: String, animated: Boolean) {
+    val offline = connection.startsWith("offline") || connection == "disconnected"
+    val title = when {
+        connection.startsWith("offline") -> "Offline — showing last known sessions"
+        connection == "disconnected" -> "Disconnected — showing last known sessions"
+        connection == "reconnecting" -> "Reconnecting — showing last known sessions"
+        else -> "Connecting — showing last known sessions"
+    }
+    val detail = when {
+        connection.startsWith("offline") -> {
+            val reason = connection.removePrefix("offline:").trim().ifEmpty { "Connection failed." }
+            "$reason Retrying automatically."
+        }
+        connection == "disconnected" -> "Connection stopped. Open Settings to reconnect."
+        connection == "reconnecting" -> "Trying the server again."
+        else -> "Waiting for the server."
+    }
+    val color = if (offline) GlassDanger else GlassAccent
+    val pulse = !offline && (connection == "reconnecting" || connection == "connecting")
+    GlassSurface(
+        shape = RoundedCornerShape(16.dp),
+        strong = offline,
+        contentPadding = PaddingValues(horizontal = CardPad, vertical = 12.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            PulsingDot(color, pulse = pulse, size = 8, animated = animated)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (offline) GlassDanger else GlassText,
+                )
+                Text(detail, fontSize = 11.sp, color = GlassMuted, lineHeight = 15.sp)
+            }
+        }
+    }
+}
+
+@Composable
 private fun HomeEmptyState(connection: String, animated: Boolean) {
     val live = connection == "live"
+    val offline = connection.startsWith("offline") || connection == "disconnected"
+    val title = when {
+        offline -> "Offline — no cached sessions"
+        !live -> "Connecting…"
+        else -> "No active sessions"
+    }
+    val body = when {
+        offline -> {
+            val reason = connection.removePrefix("offline:").trim().ifEmpty { "Connection failed." }
+            "$reason Check Tailscale and that the server is running."
+        }
+        !live -> "Waiting for session state from your Mac."
+        else -> "Sessions appear here when Claude Code is running on your Mac."
+    }
     Box(
         Modifier.fillMaxSize().padding(horizontal = Gutter, vertical = 24.dp),
         contentAlignment = Alignment.Center,
     ) {
         GlassStateView(
-            title = "No active sessions",
-            body = if (live) {
-                "Sessions appear here when Claude Code is running on your Mac."
-            } else {
-                "Waiting for the server connection. Sessions appear here when Claude Code is running."
-            },
+            title = title,
+            body = body,
             modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth(),
-            dotColor = if (live) GlassAccent else GlassMuted,
+            dotColor = when {
+                offline -> GlassDanger
+                live -> GlassAccent
+                else -> GlassMuted
+            },
             animateDot = animated && live,
         )
     }

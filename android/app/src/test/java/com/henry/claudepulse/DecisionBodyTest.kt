@@ -26,6 +26,27 @@ class BaseUrlTest {
         assertEquals("", normalizeBaseUrl("///"))
         assertEquals("http://100.64.0.5:8765", normalizeBaseUrl("HTTP://100.64.0.5:8765///"))
         assertEquals("https://x.ts.net/path", normalizeBaseUrl(" HTTPS://x.ts.net/path/ "))
+        assertEquals("", normalizeBaseUrl("ftp://example.com"))
+        assertEquals("", normalizeBaseUrl("http://"))
+    }
+
+    @Test
+    fun rejectsUnsafeOrMalformedServerUrls() {
+        assertTrue(checkBaseUrl("100.64.0.5:8765").error == null)
+        assertTrue(checkBaseUrl("http://100.127.255.254:8765").error == null)
+        assertTrue(checkBaseUrl("http://my-mac.tail1234.ts.net:8765").error == null)
+        assertTrue(checkBaseUrl("http://localhost:8765").error == null)
+        assertTrue(checkBaseUrl("http://[::1]:8765").error == null)
+        assertTrue(checkBaseUrl("http://[fd7a:115c:a1e0::1]:8765").error == null)
+        assertTrue(checkBaseUrl("https://example.com").error == null)
+        assertTrue(checkBaseUrl("ftp://example.com").error != null)
+        assertTrue(checkBaseUrl("http://example.com").error != null)
+        assertTrue(checkBaseUrl("http://100.64.0.5@example.com").error != null)
+        assertTrue(checkBaseUrl("https://user:pass@example.com").error != null)
+        assertTrue(checkBaseUrl("").error != null)
+        assertTrue(checkBaseUrl("http://").error != null)
+        assertTrue(checkBaseUrl("http://100.64.0.5:8765?x=1").error != null)
+        assertTrue(checkBaseUrl("http://100.64.0.5:8765#frag").error != null)
     }
 }
 

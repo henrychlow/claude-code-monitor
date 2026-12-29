@@ -96,8 +96,9 @@ private fun timestampMs(ts: String?): Long =
     ts?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() } ?: 0L
 
 /**
- * Reconcile the full fetched session detail with the fresher live snapshot:
- * pending/queue/status always follow live, while activity/usage prefer live only when its lastActivity is newer.
+ * Reconcile fetched session detail with the live snapshot:
+ * status/pending/queue/usage/context/startedAt/turnStartedAt follow live (live is the source of truth),
+ * activity prefers the fuller detail unless live has newer activity, and timestamps never regress.
  */
 fun mergeSession(detail: Session?, live: Session?, sessionId: String): Session? {
     val l = live?.takeIf { it.id == sessionId }
@@ -113,10 +114,14 @@ fun mergeSession(detail: Session?, live: Session?, sessionId: String): Session? 
         pending = l.pending,
         queue = l.queue,
         activity = if (liveNewer && l.activity.isNotEmpty()) l.activity else detail.activity,
-        usage = if (liveNewer) l.usage else detail.usage,
-        context = if (liveNewer) l.context else detail.context,
-        startedAt = detail.startedAt ?: l.startedAt,
-        turnStartedAt = l.turnStartedAt ?: detail.turnStartedAt,
-        lastActivity = if (liveNewer) l.lastActivity else detail.lastActivity,
+        usage = l.usage,
+        context = l.context,
+        startedAt = l.startedAt ?: detail.startedAt,
+        turnStartedAt = l.turnStartedAt,
+        lastActivity = if (timestampMs(l.lastActivity) >= timestampMs(detail.lastActivity)) {
+            l.lastActivity ?: detail.lastActivity
+        } else {
+            detail.lastActivity
+        },
     )
 }

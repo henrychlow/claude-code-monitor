@@ -42,6 +42,30 @@ class AnswersTest {
         val a = buildAnswers(weird, mapOf("Pick \"one\"\n☃?" to setOf("He said \"hi\"\n☃")), emptyMap())
         assertEquals("He said \"hi\"\n☃", a["Pick \"one\"\n☃?"])
     }
+
+    @Test
+    fun indexKeyedAnswersHandleDuplicateLabelsAndQuestionText() {
+        val dupOptions = Question("Pick?", "H", listOf(Option("A"), Option("A"), Option("B")), true)
+        val dupQuestions = listOf(
+            Question("Same?", "H", listOf(Option("A"), Option("B")), false),
+            Question("Same?", "H", listOf(Option("A"), Option("B")), false),
+        )
+        assertEquals(
+            "A, B",
+            buildAnswersByIndex(listOf(dupOptions), mapOf(0 to setOf(0, 1, 2)), emptyMap())["Pick?"],
+        )
+        assertEquals("A", buildAnswersByIndex(listOf(dupOptions), mapOf(0 to setOf(1)), emptyMap())["Pick?"])
+        assertEquals(
+            mapOf("Same?" to "B"),
+            buildAnswersByIndex(dupQuestions, mapOf(0 to setOf(0), 1 to setOf(1)), emptyMap()),
+        )
+        assertTrue(canSubmitByIndex(dupQuestions, mapOf(0 to setOf(0), 1 to setOf(1)), emptyMap()))
+        assertTrue(canSubmitByIndex(dupQuestions, mapOf(0 to setOf(0)), mapOf(1 to "free")))
+        assertFalse(canSubmitByIndex(dupQuestions, mapOf(0 to setOf(0)), emptyMap()))
+        assertFalse(canSubmitByIndex(emptyList(), emptyMap(), emptyMap()))
+        assertTrue(canSubmitByIndex(listOf(dupOptions), emptyMap(), mapOf(0 to "  custom  ")))
+        assertFalse(canSubmitByIndex(listOf(dupOptions), mapOf(0 to setOf(9)), emptyMap()))
+    }
 }
 
 class VisiblePendingTest {

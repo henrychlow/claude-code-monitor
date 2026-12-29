@@ -69,7 +69,8 @@ fun promptGroups(activity: List<Activity>): List<PromptGroup> {
 fun activityKeys(activity: List<Activity>): List<String> {
     val seen = HashMap<String, Int>()
     return activity.map { a ->
-        val base = "${a.at}|${a.kind}|${a.tool.orEmpty()}|${a.text.length}|${a.text.hashCode()}"
+        val tool = a.tool.orEmpty()
+        val base = "${a.at}|${a.kind}|${tool.length}:${tool.hashCode()}|${a.text.length}|${a.text.hashCode()}"
         val count = (seen[base] ?: 0) + 1
         seen[base] = count
         "$base#$count"

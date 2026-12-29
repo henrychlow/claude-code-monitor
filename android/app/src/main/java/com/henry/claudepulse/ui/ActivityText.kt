@@ -3,19 +3,30 @@ package com.henry.claudepulse.ui
 import com.henry.claudepulse.Activity
 
 // Pure text/history helpers shared by the home, session and archive screens.
+private val HomePrefix = Regex("^/(?:Users|home)/[^/]+")
+
 // Shorten a macOS/Linux home directory prefix (/Users/<name> or /home/<name>) to ~.
 fun prettyPath(p: String): String {
-    val home = Regex("^/(?:Users|home)/[^/]+").find(p)?.value ?: return p
+    val home = HomePrefix.find(p)?.value ?: return p
     return if (p == home) "~" else "~" + p.removePrefix(home)
+}
+
+private const val SummaryLimit = 70
+
+private fun preview(s: String, limit: Int = SummaryLimit): String {
+    if (s.length <= limit) return s
+    var cut = limit - 1
+    if (cut > 0 && s[cut - 1].isHighSurrogate()) cut--
+    return s.substring(0, cut).trimEnd() + "…"
 }
 
 fun activitySummary(a: Activity): String {
     val flat = a.text.replace(Regex("\\s+"), " ").trim()
     return when (a.kind) {
-        "tool" -> "${a.tool ?: "tool"}: ${flat.take(70)}"
-        "thought" -> "Thought · ${flat.take(70)}"
-        "result" -> (if (a.error) "Error · " else "Result · ") + flat.take(70)
-        else -> flat.take(70)
+        "tool" -> "${a.tool ?: "tool"}: ${preview(flat)}"
+        "thought" -> "Thought · ${preview(flat)}"
+        "result" -> (if (a.error) "Error · " else "Result · ") + preview(flat)
+        else -> preview(flat)
     }
 }
 
@@ -49,4 +60,18 @@ fun promptGroups(activity: List<Activity>): List<PromptGroup> {
     groups.reverse()
     if (prompts.first() > 0) groups.add(PromptGroup(-1, (0 until prompts.first()).toList()))
     return groups
+}
+
+/**
+ * Stable per-item identities for expansion state. Keys survive list truncation/reordering as long as
+ * the item content is unchanged; duplicate identical items get an occurrence ordinal.
+ */
+fun activityKeys(activity: List<Activity>): List<String> {
+    val seen = HashMap<String, Int>()
+    return activity.map { a ->
+        val base = "${a.at}|${a.kind}|${a.tool.orEmpty()}|${a.text.length}|${a.text.hashCode()}"
+        val count = (seen[base] ?: 0) + 1
+        seen[base] = count
+        "$base#$count"
+    }
 }

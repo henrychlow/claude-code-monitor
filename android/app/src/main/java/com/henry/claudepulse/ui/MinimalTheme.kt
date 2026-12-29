@@ -3,7 +3,6 @@ package com.henry.claudepulse.ui
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 
 // Liquid Glass colour scheme: deep dark base, translucent glass surfaces, soft blue/violet accents.
 @Composable
@@ -12,18 +11,18 @@ fun MinimalTheme(content: @Composable () -> Unit) {
         colorScheme = darkColorScheme(
             background = GlassBg,
             onBackground = GlassText,
-            surface = Color(0xFF101522),
+            surface = GlassPanel,
             onSurface = GlassText,
-            surfaceVariant = Color(0xFF171D2C),
+            surfaceVariant = GlassPanelRaised,
             onSurfaceVariant = GlassMuted,
-            outline = Color(0x33FFFFFF),
+            outline = GlassRim,
             primary = GlassAccent,
-            onPrimary = Color(0xFF08101F),
+            onPrimary = GlassOnAccent,
             secondary = GlassAccent2,
-            onSecondary = Color(0xFF08101F),
+            onSecondary = GlassOnAccent,
             tertiary = GlassTeal,
             error = GlassDanger,
-            onError = Color(0xFF1A0808),
+            onError = GlassOnDanger,
         ),
         content = content,
     )

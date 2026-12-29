@@ -12,7 +12,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -26,23 +25,29 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -79,6 +84,7 @@ import com.henry.claudepulse.ui.GlassExitMs
 import com.henry.claudepulse.ui.GlassQuickMs
 import com.henry.claudepulse.ui.GlassSheetLegacyBottom
 import com.henry.claudepulse.ui.GlassSheetLegacyTop
+import com.henry.claudepulse.ui.GlassSheetSpring
 import com.henry.claudepulse.ui.GlassSheetTintBottom
 import com.henry.claudepulse.ui.GlassSheetTintTop
 import com.henry.claudepulse.ui.GlassStandardMs
@@ -90,6 +96,7 @@ import com.henry.claudepulse.ui.MinimalSessionScreen
 import com.henry.claudepulse.ui.MinimalTheme
 import com.henry.claudepulse.ui.SettingsScreen
 import com.henry.claudepulse.ui.SheetCorner
+import com.henry.claudepulse.ui.SheetMaxWidth
 import com.henry.claudepulse.ui.edgeRefraction
 import com.henry.claudepulse.ui.frostedBackdropBlur
 import com.henry.claudepulse.ui.rememberSystemReducedMotion
@@ -153,6 +160,13 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>, act
     // Not saveable: restored from screen, so rotation/process death mid-close never reopens the sheet.
     var sheetId by remember { mutableStateOf(screen.sessionIdOrNull()) }
     var configVersion by rememberSaveable { mutableIntStateOf(0) }
+    var homeEntranceDone by rememberSaveable { mutableStateOf(false) }
+    val homeListState = rememberLazyListState()
+    val archiveListState = rememberLazyListState()
+    val sheetStateHolder = rememberSaveableStateHolder()
+    val markHomeEntranceDone = remember { { homeEntranceDone = true } }
+    val closeVelocity = remember { mutableFloatStateOf(0f) }
+    val sheetAlpha = remember { Animatable(1f) }
     val config = remember(configVersion) { store.serverUrl to store.token }
 
     LaunchedEffect(config) {
@@ -183,6 +197,8 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>, act
     fun openSession(id: String, origin: String) {
         scope.launch {
             pull.snapTo(0f)
+            sheetAlpha.snapTo(1f)
+            closeVelocity.floatValue = 0f
             val h = sheetHeight[0]
             if (reducedMotion) {
                 sheetOffset.snapTo(0f)
@@ -214,6 +230,7 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>, act
     }
 
     BackHandler(enabled = screen != "office") {
+        closeVelocity.floatValue = 0f
         screen = if (screen.startsWith("session:")) sheetOrigin.ifBlank { "office" } else "office"
     }
 
@@ -225,7 +242,10 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>, act
     val goSettings = remember { { screen = "settings" } }
     val goOffice = remember { { screen = "office" } }
     val sheetOriginState = rememberUpdatedState(sheetOrigin)
-    val closeSession = remember { { screen = sheetOriginState.value.ifBlank { "office" } } }
+    val closeSession = remember { { closeVelocity.floatValue = 0f; screen = sheetOriginState.value.ifBlank { "office" } } }
+    val closeSessionWithVelocity = remember {
+        { velocity: Float -> closeVelocity.floatValue = velocity; screen = sheetOriginState.value.ifBlank { "office" } }
+    }
     val noopString = remember { { _: String -> } }
     val noopUnit = remember { {} }
     // Freeze the backdrop/base home at sheet-open; ignore live SSE updates while covered.
@@ -258,6 +278,7 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>, act
                 ) {
                     LaunchedEffect(screen, heightReady, reducedMotion) {
                         if (screen.startsWith("session:") && sheetId != null) {
+                            sheetAlpha.snapTo(1f)
                             if (reducedMotion) {
                                 sheetOffset.snapTo(0f)
                             } else if (heightReady) {
@@ -265,21 +286,36 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>, act
                                 if (h > 0f) {
                                     if (sheetOffset.value > h) sheetOffset.snapTo(h)
                                     if (sheetOffset.value > 0f) {
-                                        sheetOffset.animateTo(0f, spring(dampingRatio = 0.86f, stiffness = 380f))
+                                        sheetOffset.animateTo(0f, GlassSheetSpring)
                                     }
                                 }
                             }
                         } else if (!screen.startsWith("session:") && sheetId != null) {
                             val closingId = sheetId
-                            if (!reducedMotion && heightReady) {
+                            val velocity = closeVelocity.floatValue
+                            closeVelocity.floatValue = 0f
+                            if (reducedMotion) {
+                                // Remove animations: fade the sheet instead of an instant remove.
+                                sheetAlpha.animateTo(0f, tween(GlassQuickMs, easing = GlassExitEase))
+                            } else if (heightReady) {
                                 val h = sheetHeight[0]
-                                if (h > 0f) sheetOffset.animateTo(h, tween(GlassExitMs, easing = GlassExitEase))
+                                if (h > 0f) {
+                                    val startTotal = (sheetOffset.value + pull.value).coerceAtLeast(0f)
+                                    sheetOffset.snapTo(startTotal)
+                                    pull.snapTo(0f)
+                                    sheetOffset.animateTo(
+                                        targetValue = h,
+                                        animationSpec = GlassSheetSpring,
+                                        initialVelocity = velocity.coerceAtLeast(0f),
+                                    )
+                                }
                             }
                             if (sheetId == closingId && !screen.startsWith("session:")) {
                                 // Remove the sheet before resetting offsets so it can't flash at the top.
                                 sheetId = null
                                 pull.snapTo(0f)
                                 sheetOffset.snapTo(0f)
+                                sheetAlpha.snapTo(1f)
                             }
                         }
                     }
@@ -289,8 +325,8 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>, act
                         else -> ""
                     }
 
-                    // Base layer: the real home screen stays full-size underneath the glass sheet.
-                    if (screen == "office" || sheetId != null) {
+                    // Base layer: the real home screen stays full-size underneath a sheet opened from home.
+                    if (screen == "office" || (sheetId != null && sheetOrigin == "office")) {
                         val covered = sheetId != null
                         Box(
                             Modifier.matchParentSize().then(
@@ -310,9 +346,11 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>, act
                                 onOpen = openFromHome,
                                 onArchive = goArchive,
                                 onSettings = goSettings,
-                                animateEntrance = !covered,
+                                animateEntrance = !covered && !homeEntranceDone,
                                 animated = !covered,
                                 interactive = !covered,
+                                listState = homeListState,
+                                onEntranceDone = markHomeEntranceDone,
                             )
                         }
                     }
@@ -324,14 +362,14 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>, act
                         transitionSpec = {
                             if (reducedMotion) {
                                 fadeIn(tween(GlassQuickMs, easing = GlassEase)) togetherWith
-                                    fadeOut(tween(120, easing = GlassExitEase))
+                                    fadeOut(tween(GlassQuickMs, easing = GlassExitEase))
                             } else {
                                 val enter: EnterTransition = if (targetState == "settings") {
                                     fadeIn(tween(GlassStandardMs, easing = GlassEase)) +
                                         slideInVertically(tween(GlassEnterMs, easing = GlassEase)) { it / 4 } +
-                                        scaleIn(initialScale = 0.96f, animationSpec = tween(340, easing = GlassEase))
+                                        scaleIn(initialScale = 0.96f, animationSpec = tween(GlassEnterMs, easing = GlassEase))
                                 } else {
-                                    fadeIn(tween(240, easing = GlassEase)) +
+                                    fadeIn(tween(GlassStandardMs, easing = GlassEase)) +
                                         slideInHorizontally(tween(GlassEnterMs, easing = GlassEase)) { it / 5 }
                                 }
                                 val exit: ExitTransition = fadeOut(tween(GlassExitMs, easing = GlassExitEase)) +
@@ -362,6 +400,7 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>, act
                                 actions = actions,
                                 onOpen = openFromArchive,
                                 onBack = goOffice,
+                                listState = archiveListState,
                             )
                             "settings" -> SettingsScreen(
                                 store = store,
@@ -384,45 +423,52 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>, act
                         val density = LocalDensity.current
                         val cornerPx = with(density) { SheetCorner.toPx() }
                         val legacyGlass = Build.VERSION.SDK_INT < 31
-                        Box(
-                            Modifier.fillMaxSize().graphicsLayer {
-                                translationY = sheetOffset.value + pull.value
-                            }.clip(shape),
-                        ) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                             Box(
-                                Modifier.matchParentSize().clearAndSetSemantics {}.graphicsLayer {
-                                    translationY = -(sheetOffset.value + pull.value)
-                                    val sc = if (reducedMotion || Build.VERSION.SDK_INT >= 33) 1f else 1.015f
-                                    scaleX = sc
-                                    scaleY = sc
-                                }.frostedBackdropBlur(30.dp).edgeRefraction(0.04f),
+                                Modifier
+                                    .fillMaxHeight()
+                                    .widthIn(max = SheetMaxWidth)
+                                    .fillMaxWidth()
+                                    .graphicsLayer {
+                                        translationY = (sheetOffset.value + pull.value).coerceAtLeast(0f)
+                                        alpha = sheetAlpha.value
+                                    }
+                                    .clip(shape),
                             ) {
-                                AuroraBackground(Modifier.matchParentSize(), animated = false)
-                                MinimalHomeScreen(
-                                    snapshot = sheetSnapshot,
-                                    connection = sheetConnection,
-                                    onOpen = noopString,
-                                    onArchive = noopUnit,
-                                    onSettings = noopUnit,
-                                    animateEntrance = false,
-                                    animated = false,
-                                    interactive = false,
-                                )
-                            }
-                            // light frosted tint on API 31+; older APIs get a heavier tint (no RenderEffect)
-                            Box(
-                                Modifier.matchParentSize().background(
-                                    Brush.verticalGradient(
-                                        if (legacyGlass) {
-                                            listOf(GlassSheetLegacyTop, GlassSheetLegacyBottom)
-                                        } else {
-                                            listOf(GlassSheetTintTop, GlassSheetTintBottom)
-                                        },
+                                Box(
+                                    Modifier.matchParentSize().clearAndSetSemantics {}.graphicsLayer {
+                                        translationY = -(sheetOffset.value + pull.value).coerceAtLeast(0f)
+                                        val sc = if (reducedMotion || Build.VERSION.SDK_INT >= 33) 1f else 1.015f
+                                        scaleX = sc
+                                        scaleY = sc
+                                    }.frostedBackdropBlur(30.dp).edgeRefraction(0.04f),
+                                ) {
+                                    AuroraBackground(Modifier.matchParentSize(), animated = false)
+                                    MinimalHomeScreen(
+                                        snapshot = sheetSnapshot,
+                                        connection = sheetConnection,
+                                        onOpen = noopString,
+                                        onArchive = noopUnit,
+                                        onSettings = noopUnit,
+                                        animateEntrance = false,
+                                        animated = false,
+                                        interactive = false,
+                                    )
+                                }
+                                // light frosted tint on API 31+; older APIs get a heavier tint (no RenderEffect)
+                                Box(
+                                    Modifier.matchParentSize().background(
+                                        Brush.verticalGradient(
+                                            if (legacyGlass) {
+                                                listOf(GlassSheetLegacyTop, GlassSheetLegacyBottom)
+                                            } else {
+                                                listOf(GlassSheetTintTop, GlassSheetTintBottom)
+                                            },
+                                        ),
                                     ),
-                                ),
-                            )
-                            // clipped specular edge: thin directional rim + faint chromatic sweep + soft inner top glow
-                            Canvas(Modifier.matchParentSize()) {
+                                )
+                                // clipped specular edge: thin directional rim + faint chromatic sweep + soft inner top glow
+                                Canvas(Modifier.matchParentSize()) {
                                 val w = size.width
                                 val h = size.height
                                 val inset = 1.dp.toPx()
@@ -482,17 +528,21 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>, act
                                     topLeft = Offset(0f, 0f), size = Size(w, 1.dp.toPx()),
                                 )
                             }
-                            val live = snapshot?.sessions?.firstOrNull { it.id == sid }
-                            MinimalSessionScreen(
-                                sessionId = sid,
-                                live = live,
-                                repo = repo,
-                                actions = actions,
-                                connection = connection,
-                                onBack = closeSession,
-                                pull = pull,
-                                maxPull = sheetHeight[0],
-                            )
+                                val live = snapshot?.sessions?.firstOrNull { it.id == sid }
+                                sheetStateHolder.SaveableStateProvider("session:$sid") {
+                                    MinimalSessionScreen(
+                                        sessionId = sid,
+                                        live = live,
+                                        repo = repo,
+                                        actions = actions,
+                                        connection = connection,
+                                        onBack = closeSession,
+                                        pull = pull,
+                                        maxPull = sheetHeight[0],
+                                        onBackWithVelocity = closeSessionWithVelocity,
+                                    )
+                                }
+                            }
                         }
                     }
                 }

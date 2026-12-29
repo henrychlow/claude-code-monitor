@@ -14,12 +14,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -29,8 +28,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -46,25 +45,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.henry.claudepulse.Api
-import com.henry.claudepulse.ApiException
 import com.henry.claudepulse.SettingsStore
 import com.henry.claudepulse.checkBaseUrl
+import com.henry.claudepulse.isUnauthorized
 import com.henry.claudepulse.normalizeBaseUrl
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -201,7 +197,7 @@ fun SettingsScreen(
             } catch (e: Throwable) {
                 if (fieldEditSeq == editSeqAtStart && normalizeBaseUrl(url) == normalized && token.trim() == cleanToken) {
                     val message = when {
-                        e is ApiException && e.code == 401 -> "Connection failed — token was rejected."
+                        e.isUnauthorized() -> "Connection failed — token was rejected."
                         else -> "Connection failed — ${e.shortMessage("check the URL and Tailscale.")}"
                     }
                     setStatus(message, "error")
@@ -242,53 +238,36 @@ fun SettingsScreen(
         else -> GlassText.copy(alpha = 0.88f)
     }
 
-    Scaffold(
-        containerColor = Color.Transparent,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            Box(Modifier.fillMaxWidth()) {
-                HeaderScrim(Modifier.matchParentSize())
-                Box(
-                    Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 10.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Row(
-                        Modifier.widthIn(max = ContentMaxWidth).fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        GlassTextButton(
-                            "Back",
-                            onBack,
-                            color = GlassText.copy(alpha = 0.9f),
-                            fontSize = 13.sp,
-                            contentDescription = "Back to sessions",
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            "Settings",
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 20.sp,
-                            color = GlassText,
-                            maxLines = 1,
-                            modifier = Modifier.semantics { heading() },
-                        )
-                    }
-                }
+    GlassScreenScaffold(
+        modifier = Modifier.fillMaxSize().navigationBarsPadding().imePadding(),
+        header = {
+            GlassHeaderRow {
+                GlassTextButton(
+                    "Back",
+                    onBack,
+                    color = GlassText.copy(alpha = 0.9f),
+                    contentDescription = "Back to sessions",
+                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = RowGap),
+                    alignStart = true,
+                )
+                Spacer(Modifier.width(RowGap))
+                GlassHeaderTitle("Settings")
             }
         },
     ) { pad ->
         Box(
-            Modifier.fillMaxSize().padding(pad).navigationBarsPadding().imePadding(),
+            Modifier.fillMaxSize(),
             contentAlignment = Alignment.TopCenter,
         ) {
             Column(
                 Modifier.fillMaxHeight().widthIn(max = ContentMaxWidth).fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = Gutter, vertical = ItemGap),
+                    .padding(horizontal = Gutter),
                 verticalArrangement = Arrangement.spacedBy(ItemGap),
             ) {
+                Spacer(Modifier.height(pad.calculateTopPadding()))
                 GlassSurface(
-                    shape = RoundedCornerShape(22.dp),
+                    shape = RoundedCornerShape(RadiusXxl),
                     contentPadding = PaddingValues(CardPad),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -305,12 +284,12 @@ fun SettingsScreen(
                             supportingText = {
                                 Text(
                                     "Tailscale address and port, for example http://100.x.y.z:8765.",
-                                    fontSize = 11.sp,
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = GlassMuted,
                                 )
                             },
                             singleLine = true,
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(RadiusLg),
                             modifier = Modifier.fillMaxWidth(),
                             colors = fieldColors,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
@@ -326,7 +305,7 @@ fun SettingsScreen(
                             supportingText = {
                                 Text(
                                     "From ~/.claude-pulse/token on your Mac.",
-                                    fontSize = 11.sp,
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = GlassMuted,
                                 )
                             },
@@ -340,14 +319,14 @@ fun SettingsScreen(
                                     contentDescription = if (showToken) "Hide token" else "Show token",
                                 )
                             },
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(RadiusLg),
                             modifier = Modifier.fillMaxWidth(),
                             colors = fieldColors,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
                         )
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(RowGap),
                         ) {
                             GlassButton(
                                 text = "Save",
@@ -364,9 +343,8 @@ fun SettingsScreen(
                         if (status.isNotEmpty()) {
                             Text(
                                 status,
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = statusColor,
-                                fontSize = 12.sp,
-                                lineHeight = 17.sp,
                                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                             )
                         }
@@ -380,7 +358,7 @@ fun SettingsScreen(
                     }
                 }
                 GlassSurface(
-                    shape = RoundedCornerShape(22.dp),
+                    shape = RoundedCornerShape(RadiusXxl),
                     contentPadding = PaddingValues(CardPad),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -406,9 +384,8 @@ fun SettingsScreen(
                         if (monitoring && !notificationsAllowed) {
                             Text(
                                 "Monitoring is on, but notifications are off in system settings.",
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = GlassDanger,
-                                fontSize = 12.sp,
-                                lineHeight = 17.sp,
                                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                             )
                             GlassTextButton(
@@ -419,12 +396,12 @@ fun SettingsScreen(
                         }
                         Text(
                             "Runs a foreground service so you're alerted when Claude needs an answer. Allow notifications when asked.",
+                            style = MaterialTheme.typography.bodyMedium,
                             color = GlassMuted,
-                            fontSize = 12.sp,
-                            lineHeight = 18.sp,
                         )
                     }
                 }
+                Spacer(Modifier.height(ItemGap))
             }
         }
     }
@@ -434,8 +411,7 @@ fun SettingsScreen(
 private fun SectionLabel(text: String) {
     Text(
         text,
+        style = MaterialTheme.typography.labelLarge,
         color = GlassMuted,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 12.sp,
     )
 }

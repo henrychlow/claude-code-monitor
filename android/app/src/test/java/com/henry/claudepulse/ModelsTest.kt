@@ -59,7 +59,7 @@ class ModelsTest {
             startedAt = "2026-12-29T09:00:00Z",
             turnStartedAt = "2026-12-29T10:00:00Z",
         )
-        val pending = Pending(id = "p1", sessionId = "s1", kind = "permission")
+        val pending = Pending(id = "p1", kind = "permission")
         val live = Session(
             id = "s1",
             title = "",

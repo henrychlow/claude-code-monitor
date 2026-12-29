@@ -11,6 +11,17 @@ fun prettyPath(p: String): String {
     return if (p == home) "~" else "~" + p.removePrefix(home)
 }
 
+fun sessionPath(cwd: String?, project: String?): String =
+    prettyPath(cwd.orEmpty()).ifBlank { project.orEmpty() }
+
+/** Unique stable LazyColumn keys even when ids are blank or duplicated. */
+fun stableItemKeys(prefix: String, ids: List<String>): List<String> {
+    val counts = ids.groupingBy { it }.eachCount()
+    return ids.mapIndexed { index, id ->
+        if (id.isNotBlank() && counts[id] == 1) "$prefix:id:$id" else "$prefix:idx:$index"
+    }
+}
+
 private const val SummaryLimit = 70
 
 private fun preview(s: String, limit: Int = SummaryLimit): String {
@@ -28,13 +39,6 @@ fun activitySummary(a: Activity): String {
         "result" -> (if (a.error) "Error · " else "Result · ") + preview(flat)
         else -> preview(flat)
     }
-}
-
-// Exclusive end index of the activity items that belong to the user prompt at userIndex.
-fun groupEnd(activity: List<Activity>, userIndex: Int): Int {
-    var i = userIndex + 1
-    while (i < activity.size && activity[i].kind != "user") i++
-    return i
 }
 
 fun activityLabel(a: Activity): String = when (a.kind) {

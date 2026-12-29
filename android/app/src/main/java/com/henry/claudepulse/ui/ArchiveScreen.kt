@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,10 +14,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,46 +28,34 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.henry.claudepulse.ActionViewModel
-import com.henry.claudepulse.ApiException
 import com.henry.claudepulse.ArchiveEntry
 import com.henry.claudepulse.Repository
+import com.henry.claudepulse.apiErrorText
+import com.henry.claudepulse.sessionTitle
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.collect
 
-private fun archiveError(e: Throwable): String = when {
-    e is ApiException && e.code == 401 -> "Token was rejected."
-    else -> e.shortMessage("Couldn't load archive.")
-}
+private fun archiveError(e: Throwable): String =
+    apiErrorText(e, "Couldn't load archive.", mapOf(401 to "Token was rejected."))
 
 @Composable
-fun ArchiveScreen(repo: Repository, actions: ActionViewModel, onOpen: (String) -> Unit, onBack: () -> Unit) {
+fun ArchiveScreen(
+    repo: Repository,
+    actions: ActionViewModel,
+    onOpen: (String) -> Unit,
+    onBack: () -> Unit,
+    listState: LazyListState = rememberLazyListState(),
+) {
     var items by remember { mutableStateOf(actions.archiveItems) }
     var err by remember { mutableStateOf(if (actions.archiveItems == null) actions.archiveError else null) }
     var attempt by rememberSaveable { mutableIntStateOf(0) }
-    val listState = rememberLazyListState(
-        initialFirstVisibleItemIndex = actions.archiveScrollIndex,
-        initialFirstVisibleItemScrollOffset = actions.archiveScrollOffset,
-    )
-    LaunchedEffect(listState) {
-        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
-            .collect { (index, offset) ->
-                actions.archiveScrollIndex = index
-                actions.archiveScrollOffset = offset
-            }
-    }
     LaunchedEffect(attempt) {
+        // Cached archive rows are shown immediately on re-entry; only fetch when empty or on explicit retry.
+        if (items != null) return@LaunchedEffect
         try {
             val fresh = repo.archive()
             items = fresh
@@ -85,50 +73,34 @@ fun ArchiveScreen(repo: Repository, actions: ActionViewModel, onOpen: (String) -
             }
         }
     }
-    Scaffold(
-        containerColor = Color.Transparent,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            Box(Modifier.fillMaxWidth()) {
-                HeaderScrim(Modifier.matchParentSize())
-                Box(
-                    Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 10.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Row(
-                        Modifier.widthIn(max = ContentMaxWidth).fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        GlassTextButton(
-                            "Back",
-                            onBack,
-                            color = GlassText.copy(alpha = 0.9f),
-                            fontSize = 13.sp,
-                            contentDescription = "Back to sessions",
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            "Archive",
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 20.sp,
-                            color = GlassText,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.semantics { heading() },
-                        )
-                    }
-                }
+    val loaded = items
+    val keys = remember(loaded) { stableItemKeys("archive", loaded.orEmpty().map { it.id }) }
+    GlassScreenScaffold(
+        modifier = Modifier.fillMaxSize().navigationBarsPadding(),
+        header = {
+            GlassHeaderRow {
+                GlassTextButton(
+                    "Back",
+                    onBack,
+                    color = GlassText.copy(alpha = 0.9f),
+                    contentDescription = "Back to sessions",
+                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = RowGap),
+                    alignStart = true,
+                )
+                Spacer(Modifier.width(RowGap))
+                GlassHeaderTitle("Archive")
             }
         },
     ) { pad ->
         Box(
-            Modifier.fillMaxSize().padding(pad).navigationBarsPadding(),
+            Modifier.fillMaxSize(),
             contentAlignment = Alignment.TopCenter,
         ) {
-            val loaded = items
             when {
                 err != null -> Box(
-                    Modifier.fillMaxSize().padding(horizontal = Gutter, vertical = 24.dp),
+                    Modifier.fillMaxSize()
+                        .padding(top = pad.calculateTopPadding())
+                        .padding(horizontal = Gutter, vertical = 24.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     GlassStateView(
@@ -147,7 +119,9 @@ fun ArchiveScreen(repo: Repository, actions: ActionViewModel, onOpen: (String) -
                     )
                 }
                 loaded == null -> Box(
-                    Modifier.fillMaxSize().padding(horizontal = Gutter, vertical = 24.dp),
+                    Modifier.fillMaxSize()
+                        .padding(top = pad.calculateTopPadding())
+                        .padding(horizontal = Gutter, vertical = 24.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     GlassStateView(
@@ -158,7 +132,9 @@ fun ArchiveScreen(repo: Repository, actions: ActionViewModel, onOpen: (String) -
                     )
                 }
                 loaded.isEmpty() -> Box(
-                    Modifier.fillMaxSize().padding(horizontal = Gutter, vertical = 24.dp),
+                    Modifier.fillMaxSize()
+                        .padding(top = pad.calculateTopPadding())
+                        .padding(horizontal = Gutter, vertical = 24.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     GlassStateView(
@@ -172,10 +148,15 @@ fun ArchiveScreen(repo: Repository, actions: ActionViewModel, onOpen: (String) -
                 else -> LazyColumn(
                     Modifier.fillMaxHeight().widthIn(max = ContentMaxWidth).fillMaxWidth(),
                     state = listState,
-                    contentPadding = PaddingValues(horizontal = Gutter, vertical = ItemGap),
+                    contentPadding = PaddingValues(
+                        start = Gutter,
+                        end = Gutter,
+                        top = pad.calculateTopPadding() + ItemGap,
+                        bottom = ItemGap,
+                    ),
                     verticalArrangement = Arrangement.spacedBy(ItemGap),
                 ) {
-                    items(loaded, key = { it.id }) { entry ->
+                    itemsIndexed(loaded, key = { idx, _ -> keys[idx] }) { _, entry ->
                         ArchiveRow(entry, onOpen = { onOpen(entry.id) })
                     }
                 }
@@ -186,11 +167,11 @@ fun ArchiveScreen(repo: Repository, actions: ActionViewModel, onOpen: (String) -
 
 @Composable
 private fun ArchiveRow(entry: ArchiveEntry, onOpen: () -> Unit) {
-    val title = entry.title.ifBlank { entry.id.take(8) }
-    val path = prettyPath(entry.cwd).ifBlank { entry.project }
+    val title = sessionTitle(entry.title, entry.project, entry.id.take(8).ifBlank { "Session" })
+    val path = sessionPath(entry.cwd, entry.project)
     val date = formatArchiveDate(entry.lastActivity)
     GlassSurface(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(RadiusXxl),
         contentPadding = PaddingValues(CardPad),
         onClick = onOpen,
         onClickLabel = "Open session",
@@ -201,28 +182,38 @@ private fun ArchiveRow(entry: ArchiveEntry, onOpen: () -> Unit) {
                 Text(
                     title,
                     color = GlassText,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 16.sp,
+                    style = MaterialTheme.typography.titleMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (path.isNotBlank()) {
                     Text(
                         path,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
+                        style = GlassMonoSmall,
                         color = GlassMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(ItemGap))
             Column(horizontalAlignment = Alignment.End) {
                 if (date.isNotBlank()) {
-                    Text(date, fontSize = 11.sp, color = GlassMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        date,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = GlassMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                Text("Idle", fontSize = 11.sp, color = GlassMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "Idle",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = GlassMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }

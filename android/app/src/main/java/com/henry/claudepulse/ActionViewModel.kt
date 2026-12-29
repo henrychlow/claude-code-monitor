@@ -19,32 +19,41 @@ data class PromptOutcome(val text: String, val queued: Boolean, val error: Strin
 
 fun decisionKey(sessionId: String, actionId: String): String = "$sessionId:$actionId"
 
-fun loadErrorText(e: Throwable): String = when {
-    e is ApiException && e.code == 401 -> "Token was rejected. Check Settings."
-    e is ApiException && e.code == 404 -> "Session not found."
-    else -> e.shortMessage("Couldn't load session.")
+fun Throwable.isUnauthorized(): Boolean = this is ApiException && code == 401
+
+fun apiErrorText(e: Throwable, fallback: String, codeMessages: Map<Int, String> = emptyMap()): String = when {
+    e.isUnauthorized() -> codeMessages[401] ?: "Token was rejected. Check Settings."
+    e is ApiException && e.code in codeMessages -> codeMessages.getValue(e.code)
+    else -> e.shortMessage(fallback)
 }
 
-fun decisionErrorText(e: Throwable): String = when {
-    e is ApiException && e.code == 401 -> "Token was rejected. Check Settings."
-    e is ApiException && e.code == 404 -> "This request expired or was already answered."
-    e is ApiException && e.code == 400 -> "The server rejected that answer."
-    else -> e.shortMessage("Couldn't send your answer.")
-}
+fun loadErrorText(e: Throwable): String =
+    apiErrorText(e, "Couldn't load session.", mapOf(404 to "Session not found."))
 
-fun promptErrorText(e: Throwable): String = when {
-    e is ApiException && e.code == 401 -> "Token was rejected. Check Settings."
-    e is ApiException && e.code == 404 -> "Session no longer exists."
-    e is ApiException && e.code == 409 -> "Session folder is unknown, so the prompt can't start."
-    e is ApiException && e.code == 413 -> "Prompt is too large."
-    else -> e.shortMessage("Couldn't send prompt.")
-}
+fun decisionErrorText(e: Throwable): String = apiErrorText(
+    e,
+    "Couldn't send your answer.",
+    mapOf(
+        404 to "This request expired or was already answered.",
+        400 to "The server rejected that answer.",
+    ),
+)
 
-fun queueErrorText(e: Throwable): String = when {
-    e is ApiException && e.code == 404 -> "That queued prompt was already sent or removed."
-    e is ApiException && e.code == 401 -> "Token was rejected."
-    else -> e.shortMessage("Couldn't remove queued prompt.")
-}
+fun promptErrorText(e: Throwable): String = apiErrorText(
+    e,
+    "Couldn't send prompt.",
+    mapOf(
+        404 to "Session no longer exists.",
+        409 to "Session folder is unknown, so the prompt can't start.",
+        413 to "Prompt is too large.",
+    ),
+)
+
+fun queueErrorText(e: Throwable): String = apiErrorText(
+    e,
+    "Couldn't remove queued prompt.",
+    mapOf(404 to "That queued prompt was already sent or removed."),
+)
 
 /**
  * Activity-scoped (survives rotation) owner for the SSE repository, in-flight approve/deny/submit
@@ -73,16 +82,16 @@ class ActionViewModel : ViewModel() {
     private val _revisions = MutableStateFlow<Map<String, Int>>(emptyMap())
     val revisions: StateFlow<Map<String, Int>> = _revisions.asStateFlow()
 
-    // Archive rows/scroll survive opening a session and returning to Archive.
+    // Archive rows survive opening a session and returning to Archive.
     var archiveItems: List<ArchiveEntry>? = null
     var archiveError: String? = null
-    var archiveScrollIndex: Int = 0
-    var archiveScrollOffset: Int = 0
 
     fun configure(config: Pair<String, String>): RepoConfigResult {
         val previous = repoConfig
         if (config == previous) return RepoConfigResult.UNCHANGED
         repoConfig = config
+        archiveItems = null
+        archiveError = null
         if (config.second.isBlank()) {
             repository.stop()
             repository.reset()

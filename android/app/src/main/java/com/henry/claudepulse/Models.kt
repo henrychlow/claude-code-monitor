@@ -50,12 +50,10 @@ data class ContextInfo(val tokens: Long = 0, val window: Long? = null)
 @Serializable
 data class Pending(
     val id: String = "",
-    val sessionId: String = "",
     val kind: String = "",
     val toolName: String? = null,
     val toolInput: JsonElement? = null,
     val questions: List<Question> = emptyList(),
-    val createdAt: String = "",
     val expiresAt: String = "",
 )
 
@@ -74,7 +72,7 @@ data class Option(val label: String = "", val description: String = "")
 
 @Immutable
 @Serializable
-data class QueuedPrompt(val id: String = "", val text: String = "", val createdAt: String = "")
+data class QueuedPrompt(val id: String = "", val text: String = "")
 
 @Immutable
 @Serializable
@@ -95,6 +93,9 @@ val AppJson = Json {
     encodeDefaults = true
     explicitNulls = false
 }
+
+fun sessionTitle(title: String, project: String, fallback: String = "Session"): String =
+    title.ifBlank { project.ifBlank { fallback } }
 
 fun visiblePending(pending: List<Pending>): List<Pending> = pending.filter { p ->
     when (p.kind) {

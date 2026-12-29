@@ -4,10 +4,11 @@ import com.henry.claudepulse.ui.PromptGroup
 import com.henry.claudepulse.ui.activityKeys
 import com.henry.claudepulse.ui.activityLabel
 import com.henry.claudepulse.ui.activitySummary
-import com.henry.claudepulse.ui.groupEnd
 import com.henry.claudepulse.ui.previewText
 import com.henry.claudepulse.ui.prettyPath
 import com.henry.claudepulse.ui.promptGroups
+import com.henry.claudepulse.ui.stableItemKeys
+import com.henry.claudepulse.ui.staggerDelayMs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -93,10 +94,28 @@ class ActivityTextTest {
     fun promptGroupsNewestFirstWithOrphansLast() {
         fun a(kind: String) = Activity(kind = kind, text = kind)
         val acts = listOf(a("thought"), a("user"), a("thought"), a("tool"), a("user"), a("text"))
-        assertEquals(4, groupEnd(acts, 1))
         assertEquals(listOf(PromptGroup(4, listOf(5)), PromptGroup(1, listOf(2, 3)), PromptGroup(-1, listOf(0))), promptGroups(acts))
         assertEquals(listOf(PromptGroup(1, listOf(2)), PromptGroup(0, emptyList())), promptGroups(listOf(a("user"), a("user"), a("text"))))
         assertEquals(listOf(PromptGroup(-1, listOf(0, 1))), promptGroups(listOf(a("tool"), a("text"))))
         assertEquals(emptyList<PromptGroup>(), promptGroups(emptyList()))
+    }
+
+    @Test
+    fun stableItemKeysHandleDuplicatesAndBlankIds() {
+        val keys = stableItemKeys("session", listOf("a", "a", "", "", "b", "c"))
+        assertEquals(6, keys.toSet().size)
+        assertEquals("session:idx:0", keys[0])
+        assertEquals("session:idx:1", keys[1])
+        assertEquals("session:idx:2", keys[2])
+        assertEquals("session:id:b", keys[4])
+        assertEquals("session:id:c", keys[5])
+        assertEquals(keys, stableItemKeys("session", listOf("a", "a", "", "", "b", "c")))
+    }
+
+    @Test
+    fun staggerIsCapped() {
+        assertEquals(0, staggerDelayMs(0))
+        assertEquals(28, staggerDelayMs(1))
+        assertEquals(220, staggerDelayMs(100))
     }
 }

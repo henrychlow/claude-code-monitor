@@ -1,4 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Claude Pulse</string>
+
+    <string name="notification_channel_pending">Needs attention</string>
+    <string name="notification_channel_pending_desc">Approvals and questions waiting for you</string>
+    <string name="notification_channel_ongoing">Monitoring</string>
+    <string name="notification_channel_ongoing_desc">Keeps Claude Pulse connected in the background</string>
+    <string name="notification_monitoring_text">Monitoring sessions</string>
+    <string name="notification_connecting_text">Connecting…</string>
+    <string name="notification_reconnecting_text">Reconnecting…</string>
+    <string name="notification_offline_text">Offline — retrying</string>
+    <string name="notification_paused_text">Monitoring paused</string>
+    <string name="notification_needs_approval">Needs approval: %1$s</string>
+    <string name="notification_question_waiting">Question waiting</string>
+    <plurals name="notification_more">
+        <item quantity="one"> (+%1$d more)</item>
+        <item quantity="other"> (+%1$d more)</item>
+    </plurals>
+    <string name="notification_session_fallback">Claude session</string>
 </resources>

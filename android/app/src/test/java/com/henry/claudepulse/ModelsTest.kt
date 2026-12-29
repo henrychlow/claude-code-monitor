@@ -43,4 +43,49 @@ class ModelsTest {
         assertEquals(0L, snap.sessions[0].usage.input)
         assertEquals(null, snap.sessions[0].context.window)
     }
+
+    @Test
+    fun mergeSessionFollowsLivePendingAndOnlyNewerActivity() {
+        val detail = Session(
+            id = "s1",
+            title = "Full title",
+            status = "idle",
+            pending = emptyList(),
+            queue = emptyList(),
+            activity = listOf(Activity(at = "t1", kind = "user", text = "old")),
+            usage = Usage(input = 10),
+            context = ContextInfo(tokens = 100, window = 1000),
+            lastActivity = "2026-12-29T10:00:00Z",
+            startedAt = "2026-12-29T09:00:00Z",
+            turnStartedAt = "2026-12-29T10:00:00Z",
+        )
+        val pending = Pending(id = "p1", sessionId = "s1", kind = "permission")
+        val live = Session(
+            id = "s1",
+            title = "",
+            status = "waiting",
+            pending = listOf(pending),
+            queue = listOf(QueuedPrompt(id = "q1", text = "next")),
+            activity = listOf(Activity(at = "t2", kind = "user", text = "new")),
+            usage = Usage(input = 20),
+            context = ContextInfo(tokens = 200, window = 2000),
+            lastActivity = "2026-12-29T10:05:00Z",
+        )
+        val merged = mergeSession(detail, live, "s1")!!
+        assertEquals("Full title", merged.title)
+        assertEquals("waiting", merged.status)
+        assertEquals(listOf(pending), merged.pending)
+        assertEquals(listOf("next"), merged.queue.map { it.text })
+        assertEquals(listOf("new"), merged.activity.map { it.text })
+        assertEquals(20L, merged.usage.input)
+        assertEquals(200L, merged.context.tokens)
+        assertEquals("2026-12-29T09:00:00Z", merged.startedAt)
+        assertEquals("2026-12-29T10:00:00Z", merged.turnStartedAt)
+
+        val olderLive = live.copy(lastActivity = "2026-12-29T09:59:00Z", activity = listOf(Activity(text = "ignored")))
+        val kept = mergeSession(detail, olderLive, "s1")!!
+        assertEquals(listOf("old"), kept.activity.map { it.text })
+        assertEquals(10L, kept.usage.input)
+        assertEquals("waiting", kept.status)
+    }
 }

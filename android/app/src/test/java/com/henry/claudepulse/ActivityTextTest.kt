@@ -1,6 +1,7 @@
 package com.henry.claudepulse
 
 import com.henry.claudepulse.ui.PromptGroup
+import com.henry.claudepulse.ui.activityKeys
 import com.henry.claudepulse.ui.activityLabel
 import com.henry.claudepulse.ui.activitySummary
 import com.henry.claudepulse.ui.groupEnd
@@ -27,6 +28,21 @@ class ActivityTextTest {
         assertTrue(activitySummary(Activity(kind = "result", error = true, text = "boom")).startsWith("Error · "))
         assertEquals("Thinking", activityLabel(Activity(kind = "thought", text = "x")))
         assertEquals("Bash", activityLabel(Activity(kind = "tool", tool = "Bash", text = "")))
+        val long = activitySummary(Activity(kind = "text", text = "x".repeat(200)))
+        assertEquals(70, long.length)
+        assertTrue(long.endsWith("…"))
+    }
+
+    @Test
+    fun activityKeysAreUniqueAndStableAcrossSlices() {
+        fun a(kind: String, text: String, at: String = "t") = Activity(at = at, kind = kind, text = text)
+        val acts = listOf(a("user", "hello"), a("tool", "ls", "t2"), a("tool", "ls", "t2"))
+        val keys = activityKeys(acts)
+        assertEquals(3, keys.toSet().size)
+        assertTrue(keys[1] != keys[2])
+        val shifted = activityKeys(acts.drop(1))
+        assertEquals(keys[1], shifted[0])
+        assertEquals(keys[2], shifted[1])
     }
 
     @Test

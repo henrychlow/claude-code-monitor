@@ -37,4 +37,14 @@ class SseTest {
         r.feed("data: 2")
         assertEquals("2", r.feed("")!!.data)
     }
+
+    @Test
+    fun stripsOnlyOneOptionalSpaceAfterDataColon() {
+        val r = SseReader()
+        r.feed("event: state")
+        r.feed("data:  {\"a\":1}")
+        val e = r.feed("")!!
+        assertEquals("state", e.event)
+        assertEquals(" {\"a\":1}", e.data)
+    }
 }

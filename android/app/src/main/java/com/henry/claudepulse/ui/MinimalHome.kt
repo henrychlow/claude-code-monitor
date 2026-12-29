@@ -3,53 +3,53 @@ package com.henry.claudepulse.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,9 +58,8 @@ import androidx.compose.ui.unit.sp
 import com.henry.claudepulse.Session
 import com.henry.claudepulse.Snapshot
 import com.henry.claudepulse.visiblePending
-import kotlinx.coroutines.delay
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun MinimalHomeScreen(
     snapshot: Snapshot?,
@@ -69,15 +68,12 @@ fun MinimalHomeScreen(
     onArchive: () -> Unit,
     onSettings: () -> Unit,
     animateEntrance: Boolean = true,
+    animated: Boolean = true,
+    interactive: Boolean = true,
 ) {
     val sessions = snapshot?.sessions.orEmpty()
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(1000)
-            now = System.currentTimeMillis()
-        }
-    }
+    val seenIds = remember { mutableSetOf<String>() }
+    val reduced = rememberReducedMotion()
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -85,46 +81,81 @@ fun MinimalHomeScreen(
         topBar = {
             Box(Modifier.fillMaxWidth()) {
                 HeaderScrim(Modifier.matchParentSize())
-                Row(
+                Box(
                     Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    contentAlignment = Alignment.Center,
                 ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Sessions", fontWeight = FontWeight.SemiBold, fontSize = 22.sp, color = GlassText)
-                    ConnectionLine(connection)
-                }
-                GlassTextButton("Archive", onArchive, color = GlassText.copy(alpha = 0.85f), fontSize = 13.sp)
-                Spacer(Modifier.width(6.dp))
-                GlassSurface(
-                    shape = CircleShape,
-                    contentPadding = PaddingValues(15.dp),
-                    onClick = onSettings,
-                    modifier = Modifier.size(48.dp),
-                ) {
-                    Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = GlassText, modifier = Modifier.size(18.dp))
-                }
+                    Row(
+                        Modifier.widthIn(max = ContentMaxWidth).fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "Sessions",
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 22.sp,
+                                lineHeight = 26.sp,
+                                color = GlassText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            ConnectionLine(connection, animated = animated, announce = interactive)
+                        }
+                        GlassTextButton(
+                            "Archive",
+                            onArchive,
+                            color = GlassText.copy(alpha = 0.9f),
+                            fontSize = 13.sp,
+                            enabled = interactive,
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        GlassSurface(
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(15.dp),
+                            onClick = if (interactive) onSettings else null,
+                            modifier = Modifier.size(48.dp),
+                        ) {
+                            Icon(
+                                Icons.Filled.Settings,
+                                contentDescription = if (interactive) "Settings" else null,
+                                tint = if (interactive) GlassText else GlassText.copy(alpha = 0.5f),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
                 }
             }
         },
     ) { pad ->
-        if (snapshot != null && sessions.isEmpty()) {
-            Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    BreathingDot()
-                    Spacer(Modifier.height(16.dp))
-                    Text("No active sessions", color = GlassText, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-                    Spacer(Modifier.height(4.dp))
-                    Text("Sessions appear here when Claude Code is running", color = GlassMuted, fontSize = 12.sp)
-                }
-            }
-        } else {
-            LazyColumn(
-                Modifier.fillMaxSize().padding(pad),
-                contentPadding = PaddingValues(horizontal = Gutter, vertical = ItemGap),
-                verticalArrangement = Arrangement.spacedBy(ItemGap),
-            ) {
-                itemsIndexed(sessions, key = { _, s -> s.id }) { idx, s ->
-                    MinimalSessionCard(s, idx, now, animateEntrance, Modifier.animateItemPlacement()) { onOpen(s.id) }
+        Box(
+            Modifier.fillMaxSize().padding(pad).navigationBarsPadding(),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            when {
+                snapshot == null -> HomeConnectionState(
+                    connection = connection,
+                    animated = animated,
+                    interactive = interactive,
+                    onSettings = onSettings,
+                )
+                sessions.isEmpty() -> HomeEmptyState(connection = connection, animated = animated)
+                else -> LazyColumn(
+                    Modifier.fillMaxHeight().widthIn(max = ContentMaxWidth).fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = Gutter, vertical = ItemGap),
+                    verticalArrangement = Arrangement.spacedBy(ItemGap),
+                ) {
+                    itemsIndexed(sessions, key = { _, s -> s.id }) { idx, s ->
+                        MinimalSessionCard(
+                            s = s,
+                            index = idx,
+                            animateEntrance = animateEntrance,
+                            animated = animated,
+                            interactive = interactive,
+                            reduced = reduced,
+                            seenIds = seenIds,
+                            modifier = Modifier.animateItem(),
+                        ) { onOpen(s.id) }
+                    }
                 }
             }
         }
@@ -132,122 +163,274 @@ fun MinimalHomeScreen(
 }
 
 @Composable
-private fun ConnectionLine(connection: String) {
+private fun HomeConnectionState(
+    connection: String,
+    animated: Boolean,
+    interactive: Boolean,
+    onSettings: () -> Unit,
+) {
+    val offline = connection.startsWith("offline") || connection == "disconnected"
+    val noToken = connection == "no token"
+    val title = when {
+        noToken -> "No token saved"
+        offline -> "Can't reach your Mac"
+        connection == "reconnecting" -> "Reconnecting…"
+        else -> "Connecting…"
+    }
+    val body = when {
+        noToken -> "Add your Mac's server URL and token in Settings to connect."
+        offline -> {
+            val detail = connection.removePrefix("offline:").trim().ifEmpty { "Connection failed." }
+            "$detail\nCheck Tailscale and that the server is running. Retrying automatically."
+        }
+        connection == "reconnecting" -> "Waiting for the server connection to come back."
+        else -> "Waiting for session state from your Mac."
+    }
+    val dotColor = when {
+        noToken -> GlassMuted
+        offline -> GlassDanger
+        else -> GlassAccent
+    }
+    val showAction = interactive && noToken
+    Box(
+        Modifier.fillMaxSize().padding(horizontal = Gutter, vertical = 24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        GlassStateView(
+            title = title,
+            body = body,
+            modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth(),
+            dotColor = dotColor,
+            animateDot = animated && !offline && !noToken,
+            actionLabel = if (showAction) "Open settings" else null,
+            actionStyle = GlassButtonStyle.Primary,
+            onAction = if (showAction) onSettings else null,
+        )
+    }
+}
+
+@Composable
+private fun HomeEmptyState(connection: String, animated: Boolean) {
+    val live = connection == "live"
+    Box(
+        Modifier.fillMaxSize().padding(horizontal = Gutter, vertical = 24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        GlassStateView(
+            title = "No active sessions",
+            body = if (live) {
+                "Sessions appear here when Claude Code is running on your Mac."
+            } else {
+                "Waiting for the server connection. Sessions appear here when Claude Code is running."
+            },
+            modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth(),
+            dotColor = if (live) GlassAccent else GlassMuted,
+            animateDot = animated && live,
+        )
+    }
+}
+
+@Composable
+private fun ConnectionLine(connection: String, animated: Boolean, announce: Boolean) {
+    val reduced = rememberReducedMotion()
     val label = when {
         connection == "live" -> "Live"
         connection == "connecting" -> "Connecting…"
-        connection.startsWith("offline") -> "Offline — ${connection.removePrefix("offline: ")}"
-        else -> "Disconnected"
+        connection == "reconnecting" -> "Reconnecting…"
+        connection == "no token" -> "No token saved"
+        connection == "disconnected" -> "Disconnected"
+        connection.startsWith("offline") ->
+            "Offline — " + connection.removePrefix("offline:").trim().ifEmpty { "connection failed" }
+        else -> connection
     }
-    Crossfade(targetState = label, label = "connection") { text ->
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            PulsingDot(if (connection == "live") GlassTeal else GlassDanger, pulse = connection == "live" || connection == "connecting")
-            Spacer(Modifier.width(6.dp))
-            Text(text, color = GlassMuted, fontSize = 11.sp)
+    val dotColor = when {
+        connection == "live" -> GlassTeal
+        connection.startsWith("offline") || connection == "disconnected" -> GlassDanger
+        connection == "no token" -> GlassMuted
+        else -> GlassAccent
+    }
+    val pulse = connection == "live" || connection == "connecting" || connection == "reconnecting"
+    Row(
+        Modifier.fillMaxWidth().then(
+            if (announce) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier,
+        ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PulsingDot(dotColor, pulse = pulse, animated = animated)
+        Spacer(Modifier.width(6.dp))
+        Crossfade(
+            targetState = label,
+            animationSpec = if (reduced || !animated) tween(0) else tween(GlassStandardMs, easing = GlassEase),
+            label = "connection",
+            modifier = Modifier.weight(1f),
+        ) { text ->
+            Text(
+                text,
+                color = GlassMuted,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PulsingDot(color: Color, pulse: Boolean, size: Int = 7) {
-    val reduced = rememberReducedMotion()
-    val trans = rememberInfiniteTransition(label = "dot")
-    val alpha by trans.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1200), RepeatMode.Reverse),
-        label = "pulse",
-    )
-    val eff = if (pulse && !reduced) alpha else 1f
-    Box(Modifier.size(size.dp).background(color.copy(alpha = eff), CircleShape))
-}
+private fun MinimalSessionCard(
+    s: Session,
+    index: Int,
+    animateEntrance: Boolean,
+    animated: Boolean,
+    interactive: Boolean,
+    reduced: Boolean,
+    seenIds: MutableSet<String>,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val alreadySeen = s.id in seenIds
+    var visible by remember(s.id) { mutableStateOf(alreadySeen || !animateEntrance || !animated) }
+    LaunchedEffect(s.id) {
+        seenIds.add(s.id)
+        if (!visible) visible = true
+    }
+    val title = s.title.ifBlank { s.project.ifBlank { "Session" } }
+    val path = prettyPath(s.cwd).ifBlank { s.project }
+    val statusLabel = sessionStatusLabel(s.status)
+    val statusColor = sessionStatusColor(s.status)
+    val pendingCount = visiblePending(s.pending).size
+    val usageLine = "${compact(s.usage.input)} in · ${compact(s.usage.output)} out"
+    val window = s.context.window
+    val fraction = if (window != null && window > 0) {
+        (s.context.tokens.toFloat() / window).coerceIn(0f, 1f)
+    } else {
+        null
+    }
+    val contextLine = if (window != null && fraction != null) {
+        "Context ${compact(s.context.tokens)} / ${compact(window)} · ${(fraction * 100).toInt()}%"
+    } else {
+        null
+    }
+    val cardLabel = buildList {
+        add(title)
+        if (path.isNotBlank()) add(path)
+        add(statusLabel)
+        if (pendingCount > 0) add("$pendingCount pending")
+        add(usageLine)
+        contextLine?.let { add(it) }
+    }.joinToString(", ")
+    val delayMs = if (reduced || !animated) 0 else minOf(index, GlassStaggerMaxSteps) * GlassStaggerStepMs
+    val anchor = parseIso(s.turnStartedAt) ?: parseIso(s.lastActivity)
+    val pillShape = RoundedCornerShape(10.dp)
 
-@Composable
-private fun BreathingDot() {
-    val reduced = rememberReducedMotion()
-    val trans = rememberInfiniteTransition(label = "empty")
-    val a by trans.animateFloat(0.25f, 1f, infiniteRepeatable(tween(1600), RepeatMode.Reverse), label = "a")
-    Box(Modifier.size(10.dp).background(GlassAccent.copy(alpha = if (reduced) 0.8f else a), CircleShape))
-}
-
-@Composable
-private fun MinimalSessionCard(s: Session, index: Int, now: Long, animateEntrance: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val reduced = rememberReducedMotion()
-    var visible by remember { mutableStateOf(!animateEntrance) }
-    LaunchedEffect(Unit) { visible = true }
     AnimatedVisibility(
         visible = visible,
-        enter = if (reduced) fadeIn(tween(120)) else
-            fadeIn(tween(280, delayMillis = index * 40)) +
-                slideInVertically(spring(stiffness = 300f, dampingRatio = 0.85f)) { it / 8 },
+        enter = if (reduced || !animated) {
+            fadeIn(tween(if (reduced) GlassQuickMs else 0))
+        } else {
+            fadeIn(tween(280, delayMillis = delayMs, easing = GlassEase)) +
+                slideInVertically(tween(280, delayMillis = delayMs, easing = GlassEase)) { it / 8 }
+        },
     ) {
         GlassSurface(
             shape = RoundedCornerShape(22.dp),
             contentPadding = PaddingValues(CardPad),
-            onClick = onClick,
-            modifier = modifier.fillMaxWidth().animateContentSize(),
+            onClick = if (interactive) onClick else null,
+            modifier = modifier
+                .fillMaxWidth()
+                .semantics { contentDescription = cardLabel }
+                .animateContentSize(
+                    animationSpec = if (reduced || !animated) {
+                        snap()
+                    } else {
+                        spring(stiffness = 380f, dampingRatio = 0.85f)
+                    },
+                ),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(ItemGap)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    val statusColor = when (s.status) {
-                        "working" -> GlassAccent
-                        "waiting" -> GlassDanger
-                        else -> GlassMuted
-                    }
-                    PulsingDot(statusColor, pulse = s.status != "idle", size = 8)
+                    PulsingDot(statusColor, pulse = s.status != "idle", size = 8, animated = animated)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
-                            s.title.ifBlank { s.project.ifBlank { "session" } },
+                            title,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = GlassText,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Text(
-                            prettyPath(s.cwd),
-                            fontSize = 11.sp,
-                            color = GlassMuted,
-                            fontFamily = FontFamily.Monospace,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    val anchor = parseIso(s.turnStartedAt) ?: parseIso(s.lastActivity)
-                    if (anchor != null) {
-                        Text(formatElapsed(now - anchor), fontSize = 11.sp, color = GlassMuted)
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        when (s.status) { "working" -> "Working"; "waiting" -> "Needs you"; else -> "Idle" },
-                        fontSize = 12.sp,
-                        color = when (s.status) { "working" -> GlassAccent; "waiting" -> GlassDanger; else -> GlassMuted },
-                    )
-                    Text("${compact(s.usage.input)} in · ${compact(s.usage.output)} out", fontSize = 11.sp, color = GlassMuted)
-                    Spacer(Modifier.weight(1f))
-                    val pending = visiblePending(s.pending).size
-                    AnimatedVisibility(visible = pending > 0) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = GlassDanger.copy(alpha = 0.14f),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, GlassDanger.copy(alpha = 0.45f)),
-                        ) {
+                        if (path.isNotBlank()) {
                             Text(
-                                "$pending needs you",
-                                fontSize = 10.sp,
-                                color = GlassDanger,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                path,
+                                fontSize = 11.sp,
+                                color = GlassMuted,
+                                fontFamily = FontFamily.Monospace,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
+                    if (anchor != null || pendingCount > 0) {
+                        Spacer(Modifier.width(8.dp))
+                        Column(
+                            horizontalAlignment = Alignment.End,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            if (anchor != null) {
+                                ElapsedText(anchor, fontSize = 11.sp, color = GlassMuted, running = animated)
+                            }
+                            AnimatedVisibility(
+                                visible = pendingCount > 0,
+                                enter = fadeIn(tween(if (reduced || !animated) 0 else 200, easing = GlassEase)),
+                                exit = fadeOut(tween(if (reduced || !animated) 0 else GlassExitMs, easing = GlassExitEase)),
+                            ) {
+                                Box(
+                                    Modifier
+                                        .background(GlassDanger.copy(alpha = 0.16f), pillShape)
+                                        .border(1.dp, GlassDanger.copy(alpha = 0.5f), pillShape)
+                                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                                ) {
+                                    Text(
+                                        "$pendingCount pending",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = GlassDanger,
+                                        style = GlassTabularNums,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
-                val w = s.context.window
-                if (w != null && w > 0) {
-                    val frac = (s.context.tokens.toFloat() / w).coerceIn(0f, 1f)
-                    LiquidProgress(frac, Modifier.fillMaxWidth())
-                    Text("context ${compact(s.context.tokens)} / ${compact(w)} · ${(frac * 100).toInt()}%", fontSize = 10.sp, color = GlassMuted)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        statusLabel,
+                        fontSize = 12.sp,
+                        color = statusColor,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Text(
+                        usageLine,
+                        fontSize = 11.sp,
+                        color = GlassMuted,
+                        style = GlassTabularNums,
+                    )
+                }
+                if (fraction != null && contextLine != null) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        LiquidProgress(fraction, Modifier.fillMaxWidth(), animated = animated)
+                        Text(
+                            contextLine,
+                            fontSize = 11.sp,
+                            color = GlassMuted,
+                            style = GlassTabularNums,
+                        )
+                    }
                 }
             }
         }

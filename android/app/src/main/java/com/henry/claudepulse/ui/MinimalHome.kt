@@ -59,18 +59,6 @@ import com.henry.claudepulse.Session
 import com.henry.claudepulse.Snapshot
 import com.henry.claudepulse.visiblePending
 
-private fun sessionStatusLabel(status: String): String = when (status) {
-    "working" -> "Working"
-    "waiting" -> "Needs you"
-    else -> "Idle"
-}
-
-private fun sessionStatusColor(status: String): Color = when (status) {
-    "working" -> GlassAccent
-    "waiting" -> GlassDanger
-    else -> GlassMuted
-}
-
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun MinimalHomeScreen(
@@ -390,7 +378,7 @@ private fun MinimalSessionCard(
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             if (anchor != null) {
-                                ElapsedText(anchor, fontSize = 11.sp, color = GlassMuted)
+                                ElapsedText(anchor, fontSize = 11.sp, color = GlassMuted, running = animated)
                             }
                             AnimatedVisibility(
                                 visible = pendingCount > 0,

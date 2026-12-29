@@ -66,6 +66,8 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -91,6 +93,7 @@ val GlassText = Color(0xFFF1F4FA)
 val GlassMuted = Color(0xFF9AA6BD)
 val GlassOnAccent = Color(0xFF08101F)
 val GlassOnDanger = Color(0xFF1A0808)
+val GlassWarm = Color(0xFFFFD98A)
 val GlassRim = Color(0x33FFFFFF)
 
 // Glass surface tokens
@@ -99,6 +102,10 @@ val GlassDarkBottom = Color(0x8F101726)
 val GlassDivider = Color(0x24FFFFFF)
 val GlassScrimTop = Color(0xD9080C16)
 val GlassScrimMid = Color(0x59080C16)
+val GlassSheetTintTop = Color(0x4D0B101C)
+val GlassSheetTintBottom = Color(0x660B101C)
+val GlassSheetLegacyTop = Color(0x8C0B101C)
+val GlassSheetLegacyBottom = Color(0xA80B101C)
 
 // Aurora light-field tokens (large soft radial blobs over Midnight Ink)
 private val AuroraBlue = Color(0x665B7CFF)
@@ -115,6 +122,19 @@ val Gutter = 20.dp
 val CardPad = 16.dp
 val ItemGap = 12.dp
 val ContentMaxWidth = 720.dp
+val SheetCorner = 36.dp
+
+fun sessionStatusLabel(status: String): String = when (status) {
+    "working" -> "Working"
+    "waiting" -> "Needs you"
+    else -> "Idle"
+}
+
+fun sessionStatusColor(status: String): Color = when (status) {
+    "working" -> GlassAccent
+    "waiting" -> GlassDanger
+    else -> GlassMuted
+}
 
 // Motion grammar: calm, decelerating arrivals; exits faster than entrances.
 val GlassEase = CubicBezierEasing(0.2f, 0f, 0f, 1f)
@@ -222,12 +242,12 @@ fun Modifier.edgeRefraction(strength: Float = 0.04f): Modifier {
     }
 }
 
-/** Slow drifting aurora light behind every screen. Static when animations are off. */
+/** Slow drifting aurora light behind every screen. Static when animations are off or disabled. */
 @Composable
-fun AuroraBackground(modifier: Modifier = Modifier) {
+fun AuroraBackground(modifier: Modifier = Modifier, animated: Boolean = true) {
     val reduced = rememberReducedMotion()
     val inspection = LocalInspectionMode.current
-    val animate = !reduced && !inspection
+    val animate = animated && !reduced && !inspection
     val t = if (animate) {
         val trans = rememberInfiniteTransition(label = "aurora")
         val v by trans.animateFloat(
@@ -293,10 +313,10 @@ fun GlassSurface(
 ) {
     val reduced = rememberReducedMotion()
     val src = remember { MutableInteractionSource() }
-    val pressed by src.collectIsPressedAsState()
-    val focused by src.collectIsFocusedAsState()
+    val pressedState = src.collectIsPressedAsState()
+    val focusedState = src.collectIsFocusedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (onClick != null && pressed && !reduced) 0.975f else 1f,
+        targetValue = if (onClick != null && pressedState.value && !reduced) 0.975f else 1f,
         animationSpec = spring(dampingRatio = 0.55f, stiffness = 620f),
         label = "glassScale",
     )
@@ -369,9 +389,10 @@ fun GlassSurface(
                 )
                 val borderWidth = 0.9.dp.toPx()
                 val hairline = 1.dp.toPx()
-                val pressedWash = if (onClick != null && pressed) Color.White.copy(alpha = 0.05f) else Color.Transparent
-                val focusRing = if (onClick != null && focused) GlassAccent else Color.Transparent
                 onDrawBehind {
+                    // Read interaction state in the draw phase so wash/focus redraw reliably.
+                    val pressed = pressedState.value
+                    val focused = focusedState.value
                     drawPath(shapePath, fillBrush)
                     if (dark) {
                         // extra inner top highlight on dark translucent surfaces
@@ -383,12 +404,14 @@ fun GlassSurface(
                             topLeft = Offset(0f, 0f), size = Size(size.width, 28.dp.toPx()),
                         )
                     }
-                    if (pressedWash.alpha > 0f) drawPath(shapePath, pressedWash)
+                    if (onClick != null && pressed) {
+                        drawPath(shapePath, Color.White.copy(alpha = 0.05f))
+                    }
                     drawPath(shapePath, borderBrush, style = Stroke(borderWidth))
                     // clipped specular edge highlight along the top (no thick full frame)
                     drawRect(specular, topLeft = Offset(0f, 0f), size = Size(size.width, hairline))
-                    if (focusRing.alpha > 0f) {
-                        drawPath(shapePath, focusRing, style = Stroke(2.5.dp.toPx()))
+                    if (onClick != null && focused) {
+                        drawPath(shapePath, GlassAccent, style = Stroke(2.5.dp.toPx()))
                     }
                 }
             }
@@ -462,7 +485,22 @@ fun GlassButton(
             .border(1.dp, Brush.linearGradient(listOf(rimColor, Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.20f))), shape)
             .then(if (style == GlassButtonStyle.Primary && enabled) Modifier.background(Color.White.copy(alpha = 0.10f * glow), shape) else Modifier)
             .then(if (focused && enabled) Modifier.border(2.dp, focusColor, shape) else Modifier)
-            .clickable(interactionSource = src, indication = null, role = Role.Button, enabled = enabled, onClick = onClick)
+            .then(
+                if (enabled) {
+                    Modifier.clickable(
+                        interactionSource = src,
+                        indication = null,
+                        role = Role.Button,
+                        onClickLabel = null,
+                        onClick = onClick,
+                    )
+                } else {
+                    Modifier.semantics(mergeDescendants = true) {
+                        role = Role.Button
+                        disabled()
+                    }
+                },
+            )
             .padding(contentPadding),
         contentAlignment = Alignment.Center,
     ) {
@@ -514,7 +552,22 @@ fun GlassTextButton(
             .clip(shape)
             .then(if (pressed && enabled) Modifier.background(Color.White.copy(alpha = 0.08f), shape) else Modifier)
             .then(if (focused && enabled) Modifier.border(2.dp, GlassAccent, shape) else Modifier)
-            .clickable(interactionSource = src, indication = null, role = Role.Button, enabled = enabled, onClick = onClick)
+            .then(
+                if (enabled) {
+                    Modifier.clickable(
+                        interactionSource = src,
+                        indication = null,
+                        role = Role.Button,
+                        onClickLabel = null,
+                        onClick = onClick,
+                    )
+                } else {
+                    Modifier.semantics(mergeDescendants = true) {
+                        role = Role.Button
+                        disabled()
+                    }
+                },
+            )
             .then(descModifier)
             .padding(horizontal = 10.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,

@@ -1,86 +1,86 @@
 package com.henry.claudepulse
 
-import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.BlurredEdgeTreatment
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.henry.claudepulse.ui.ArchiveScreen
 import com.henry.claudepulse.ui.AuroraBackground
-import com.henry.claudepulse.ui.GlassBg
+import com.henry.claudepulse.ui.GlassAccent
+import com.henry.claudepulse.ui.GlassAccent2
+import com.henry.claudepulse.ui.GlassExitEase
+import com.henry.claudepulse.ui.GlassExitMs
+import com.henry.claudepulse.ui.GlassEnterMs
+import com.henry.claudepulse.ui.GlassEase
+import com.henry.claudepulse.ui.GlassQuickMs
+import com.henry.claudepulse.ui.GlassSheetLegacyBottom
+import com.henry.claudepulse.ui.GlassSheetLegacyTop
+import com.henry.claudepulse.ui.GlassSheetTintBottom
+import com.henry.claudepulse.ui.GlassSheetTintTop
+import com.henry.claudepulse.ui.GlassStandardMs
+import com.henry.claudepulse.ui.GlassTeal
+import com.henry.claudepulse.ui.GlassWarm
 import com.henry.claudepulse.ui.MinimalHomeScreen
 import com.henry.claudepulse.ui.MinimalSessionScreen
 import com.henry.claudepulse.ui.MinimalTheme
+import com.henry.claudepulse.ui.SettingsScreen
+import com.henry.claudepulse.ui.SheetCorner
 import com.henry.claudepulse.ui.edgeRefraction
 import com.henry.claudepulse.ui.frostedBackdropBlur
 import com.henry.claudepulse.ui.rememberReducedMotion
-import com.henry.claudepulse.ui.SettingsScreen
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -89,12 +89,16 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = false
-        deepSession.value = intent?.getStringExtra("sessionId")
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
+        // Do not replay a notification deep link after rotation/state restoration.
+        if (savedInstanceState == null) {
+            deepSession.value = intent?.getStringExtra("sessionId")
         }
         val store = SettingsStore(this)
         setContent { ClaudePulseApp(store, deepSession) }
@@ -113,28 +117,44 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>) {
     val repo = remember { Repository(Api({ store.serverUrl }, { store.token })) }
     val snapshot by repo.snapshot.collectAsState()
     val connection by repo.connection.collectAsState()
-    var screen by rememberSaveable { mutableStateOf("office") }
-    var monitoring by remember { mutableStateOf(false) }
+    val monitoring by MonitorService.running.collectAsState()
     val scope = rememberCoroutineScope()
-    val tokenKey = store.token
+    var screen by rememberSaveable { mutableStateOf("office") }
+    var sheetId by rememberSaveable { mutableStateOf<String?>(null) }
+    var configVersion by rememberSaveable { mutableIntStateOf(0) }
+    val config = remember(configVersion) { store.serverUrl to store.token }
 
-    LaunchedEffect(tokenKey) {
-        if (tokenKey.isNotBlank()) repo.start(scope) else {
+    LaunchedEffect(config) {
+        if (config.second.isBlank()) {
             repo.stop()
             repo.reset()
+            if (MonitorService.running.value) {
+                context.stopService(Intent(context, MonitorService::class.java))
+            }
+        } else {
+            repo.restart(scope)
+            if (MonitorService.running.value) {
+                ContextCompat.startForegroundService(context, Intent(context, MonitorService::class.java))
+            }
         }
     }
+
     val reducedMotion = rememberReducedMotion()
     val sheetOffset = remember { Animatable(0f) }
     val pull = remember { Animatable(0f) }
-    var sheetId by remember { mutableStateOf<String?>(null) }
     var sheetHeightPx by remember { mutableFloatStateOf(0f) }
 
-    // Snap the sheet to the bottom before it is composed so the first frame never flashes at offset 0
     fun openSession(id: String) {
         scope.launch {
             pull.snapTo(0f)
-            sheetOffset.snapTo(if (reducedMotion) 0f else sheetHeightPx)
+            if (reducedMotion) {
+                sheetOffset.snapTo(0f)
+            } else if (sheetHeightPx > 0f) {
+                sheetOffset.snapTo(sheetHeightPx)
+            } else {
+                // Park off-screen until layout reports the sheet height; avoids a first-frame flash.
+                sheetOffset.snapTo(1_000_000f)
+            }
             sheetId = id
             screen = "session:$id"
         }
@@ -143,7 +163,7 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>) {
     val deep = deepSession.value
     LaunchedEffect(deep) {
         if (deep != null) {
-            openSession(deep)
+            if (!(screen == "session:$deep" && sheetId == deep)) openSession(deep)
             deepSession.value = null
         }
     }
@@ -151,26 +171,34 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>) {
     BackHandler(enabled = screen != "office") { screen = "office" }
 
     MinimalTheme {
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-            AuroraBackground(Modifier.matchParentSize())
+        Box(Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.background)) {
+            AuroraBackground(Modifier.matchParentSize(), animated = sheetId == null)
             // status-bar strip so the phone's menu bar never overlaps the app UI
             Column(Modifier.fillMaxSize().statusBarsPadding()) {
                 Box(
                     Modifier.fillMaxWidth().weight(1f).onSizeChanged { sheetHeightPx = it.height.toFloat() },
                 ) {
-                    LaunchedEffect(screen) {
+                    LaunchedEffect(screen, sheetHeightPx, reducedMotion) {
                         if (screen.startsWith("session:") && sheetId != null) {
                             if (reducedMotion) {
                                 sheetOffset.snapTo(0f)
-                            } else if (sheetOffset.value > 0f) {
-                                sheetOffset.animateTo(0f, spring(dampingRatio = 0.86f, stiffness = 380f))
+                            } else if (sheetHeightPx > 0f) {
+                                if (sheetOffset.value > sheetHeightPx) sheetOffset.snapTo(sheetHeightPx)
+                                if (sheetOffset.value > 0f) {
+                                    sheetOffset.animateTo(0f, spring(dampingRatio = 0.86f, stiffness = 380f))
+                                }
                             }
                         } else if (!screen.startsWith("session:") && sheetId != null) {
-                            if (reducedMotion) sheetOffset.snapTo(sheetHeightPx)
-                            else sheetOffset.animateTo(sheetHeightPx, tween(300, easing = FastOutSlowInEasing))
-                            pull.snapTo(0f)
-                            sheetOffset.snapTo(0f)
-                            sheetId = null
+                            val closingId = sheetId
+                            if (!reducedMotion && sheetHeightPx > 0f) {
+                                sheetOffset.animateTo(sheetHeightPx, tween(GlassExitMs, easing = GlassExitEase))
+                            }
+                            if (sheetId == closingId && !screen.startsWith("session:")) {
+                                // Remove the sheet before resetting offsets so it can't flash at the top.
+                                sheetId = null
+                                pull.snapTo(0f)
+                                sheetOffset.snapTo(0f)
+                            }
                         }
                     }
                     val panel = when (screen) {
@@ -179,16 +207,25 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>) {
                         else -> ""
                     }
 
-                    // Base layer: the real home screen stays full-size and undimmed beneath the glass sheet,
-                    // so what is revealed by pulling down is exactly the same home screen seen through the glass
+                    // Base layer: the real home screen stays full-size underneath the glass sheet.
                     if (screen == "office" || sheetId != null) {
-                        MinimalHomeScreen(
-                            snapshot = snapshot,
-                            connection = connection,
-                            onOpen = { openSession(it) },
-                            onArchive = { screen = "archive" },
-                            onSettings = { screen = "settings" },
-                        )
+                        val covered = sheetId != null
+                        Box(
+                            Modifier.matchParentSize().then(
+                                if (covered) Modifier.clearAndSetSemantics {} else Modifier,
+                            ),
+                        ) {
+                            MinimalHomeScreen(
+                                snapshot = snapshot,
+                                connection = connection,
+                                onOpen = { openSession(it) },
+                                onArchive = { screen = "archive" },
+                                onSettings = { screen = "settings" },
+                                animateEntrance = !covered,
+                                animated = !covered,
+                                interactive = !covered,
+                            )
+                        }
                     }
 
                     // Settings / archive panels
@@ -196,16 +233,19 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>) {
                         targetState = panel,
                         transitionSpec = {
                             if (reducedMotion) {
-                                fadeIn(tween(150)) togetherWith fadeOut(tween(120))
+                                fadeIn(tween(GlassQuickMs, easing = GlassEase)) togetherWith
+                                    fadeOut(tween(120, easing = GlassExitEase))
                             } else {
                                 val enter: EnterTransition = if (targetState == "settings") {
-                                    fadeIn(tween(260)) +
-                                        slideInVertically(tween(400, easing = FastOutSlowInEasing)) { it / 4 } +
-                                        scaleIn(initialScale = 0.96f, animationSpec = tween(340, easing = FastOutSlowInEasing))
+                                    fadeIn(tween(GlassStandardMs, easing = GlassEase)) +
+                                        slideInVertically(tween(GlassEnterMs, easing = GlassEase)) { it / 4 } +
+                                        scaleIn(initialScale = 0.96f, animationSpec = tween(340, easing = GlassEase))
                                 } else {
-                                    fadeIn(tween(240)) + slideInHorizontally(tween(360, easing = FastOutSlowInEasing)) { it / 5 }
+                                    fadeIn(tween(240, easing = GlassEase)) +
+                                        slideInHorizontally(tween(GlassEnterMs, easing = GlassEase)) { it / 5 }
                                 }
-                                val exit: ExitTransition = fadeOut(tween(180)) + scaleOut(targetScale = 0.97f, animationSpec = tween(240))
+                                val exit: ExitTransition = fadeOut(tween(GlassExitMs, easing = GlassExitEase)) +
+                                    scaleOut(targetScale = 0.97f, animationSpec = tween(GlassExitMs, easing = GlassExitEase))
                                 enter togetherWith exit
                             }
                         },
@@ -213,43 +253,48 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>) {
                         modifier = Modifier.fillMaxSize(),
                     ) { target ->
                         when (target) {
-                            "archive" -> ArchiveScreen(repo = repo, onOpen = { openSession(it) }, onBack = { screen = "office" })
+                            "archive" -> ArchiveScreen(
+                                repo = repo,
+                                onOpen = { openSession(it) },
+                                onBack = { screen = "office" },
+                            )
                             "settings" -> SettingsScreen(
                                 store = store,
                                 monitoring = monitoring,
                                 onStart = {
-                                    monitoring = true
                                     ContextCompat.startForegroundService(context, Intent(context, MonitorService::class.java))
                                 },
                                 onStop = {
-                                    monitoring = false
                                     context.stopService(Intent(context, MonitorService::class.java))
                                 },
                                 onBack = { screen = "office" },
+                                onSaved = { configVersion += 1 },
                             )
                         }
                     }
 
-                    // Session sheet: liquid glass sliding up from the bottom. The backdrop is a blurred, magnified copy
-                    // of the home screen pinned to screen space (counter-translated), so it refracts while the sheet moves.
+                    // Session sheet: liquid glass sliding up from the bottom. The backdrop is a static,
+                    // blurred, magnified copy pinned to screen space so it refracts while the sheet moves.
                     val sid = sheetId
                     if (sid != null) {
-                        val shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp)
+                        val shape = RoundedCornerShape(topStart = SheetCorner, topEnd = SheetCorner)
                         val density = LocalDensity.current
-                        val cornerPx = with(density) { 36.dp.toPx() }
-                        Box(Modifier.fillMaxSize().graphicsLayer { translationY = sheetOffset.value + pull.value }.clip(shape)) {
-                            // gently frosted backdrop: the home screen pinned to screen space; API 31+ RenderEffect blur,
-                            // API 33+ AGSL edge refraction on top, older APIs fall back to a slight scale magnify + heavier tint
-                            val legacyGlass = android.os.Build.VERSION.SDK_INT < 31
+                        val cornerPx = with(density) { SheetCorner.toPx() }
+                        val legacyGlass = Build.VERSION.SDK_INT < 31
+                        Box(
+                            Modifier.fillMaxSize().graphicsLayer {
+                                translationY = sheetOffset.value + pull.value
+                            }.clip(shape),
+                        ) {
                             Box(
-                                Modifier.matchParentSize().graphicsLayer {
+                                Modifier.matchParentSize().clearAndSetSemantics {}.graphicsLayer {
                                     translationY = -(sheetOffset.value + pull.value)
-                                    val sc = if (reducedMotion || android.os.Build.VERSION.SDK_INT >= 33) 1f else 1.015f
+                                    val sc = if (reducedMotion || Build.VERSION.SDK_INT >= 33) 1f else 1.015f
                                     scaleX = sc
                                     scaleY = sc
                                 }.frostedBackdropBlur(30.dp).edgeRefraction(0.04f),
                             ) {
-                                AuroraBackground(Modifier.matchParentSize())
+                                AuroraBackground(Modifier.matchParentSize(), animated = false)
                                 MinimalHomeScreen(
                                     snapshot = snapshot,
                                     connection = connection,
@@ -257,25 +302,29 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>) {
                                     onArchive = {},
                                     onSettings = {},
                                     animateEntrance = false,
+                                    animated = false,
+                                    interactive = false,
                                 )
                             }
-                            // very light frosted tint (~30–40%) on API 31+; older APIs without RenderEffect get a heavier tint
+                            // light frosted tint on API 31+; older APIs get a heavier tint (no RenderEffect)
                             Box(
                                 Modifier.matchParentSize().background(
                                     Brush.verticalGradient(
-                                        if (legacyGlass) listOf(Color(0x8C0B101C), Color(0xA80B101C))
-                                        else listOf(Color(0x4D0B101C), Color(0x660B101C)),
+                                        if (legacyGlass) {
+                                            listOf(GlassSheetLegacyTop, GlassSheetLegacyBottom)
+                                        } else {
+                                            listOf(GlassSheetTintTop, GlassSheetTintBottom)
+                                        },
                                     ),
                                 ),
                             )
-                            // subtle clipped specular edge: thin directional rim + faint chromatic sweep + soft inner top glow
-                            androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
+                            // clipped specular edge: thin directional rim + faint chromatic sweep + soft inner top glow
+                            Canvas(Modifier.matchParentSize()) {
                                 val w = size.width
                                 val h = size.height
                                 val inset = 1.dp.toPx()
                                 val innerCorner = maxOf(0f, cornerPx - inset)
                                 val rr = CornerRadius(innerCorner, innerCorner)
-                                // soft glossy sheen near the top-left
                                 drawRect(
                                     brush = Brush.radialGradient(
                                         colors = listOf(Color.White.copy(alpha = 0.10f), Color.Transparent),
@@ -283,44 +332,45 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>) {
                                         radius = h * 0.34f,
                                     ),
                                 )
-                                // soft inner top highlight (thin, clipped by the sheet shape)
                                 drawRoundRect(
                                     color = Color.White.copy(alpha = 0.045f),
                                     topLeft = Offset(inset, inset),
                                     size = Size(w - inset * 2f, h - inset * 2f),
                                     cornerRadius = rr,
-                                    style = androidx.compose.ui.graphics.drawscope.Stroke(5.dp.toPx()),
+                                    style = Stroke(5.dp.toPx()),
                                 )
-                                // thin directional specular rim
                                 drawRoundRect(
                                     brush = Brush.linearGradient(
-                                        listOf(Color.White.copy(alpha = 0.50f), Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.16f)),
-                                        start = Offset(0f, 0f), end = Offset(w, h),
+                                        listOf(
+                                            Color.White.copy(alpha = 0.50f),
+                                            Color.White.copy(alpha = 0.06f),
+                                            Color.White.copy(alpha = 0.16f),
+                                        ),
+                                        start = Offset(0f, 0f),
+                                        end = Offset(w, h),
                                     ),
                                     topLeft = Offset(inset, inset),
                                     size = Size(w - inset * 2f, h - inset * 2f),
                                     cornerRadius = rr,
-                                    style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()),
+                                    style = Stroke(1.dp.toPx()),
                                 )
-                                // faint chromatic sweep highlight around the curved edge
                                 drawRoundRect(
                                     brush = Brush.sweepGradient(
                                         listOf(
-                                            Color(0x667FB3FF),
-                                            Color(0x66B69CFF),
-                                            Color(0x66FFD98A),
-                                            Color(0x666EE7D8),
-                                            Color(0x99FFFFFF),
-                                            Color(0x667FB3FF),
+                                            GlassAccent.copy(alpha = 0.40f),
+                                            GlassAccent2.copy(alpha = 0.40f),
+                                            GlassWarm.copy(alpha = 0.40f),
+                                            GlassTeal.copy(alpha = 0.40f),
+                                            Color.White.copy(alpha = 0.60f),
+                                            GlassAccent.copy(alpha = 0.40f),
                                         ),
                                         center = Offset(w / 2f, h / 2f),
                                     ),
                                     topLeft = Offset(inset, inset),
                                     size = Size(w - inset * 2f, h - inset * 2f),
                                     cornerRadius = rr,
-                                    style = androidx.compose.ui.graphics.drawscope.Stroke(1.1.dp.toPx()),
+                                    style = Stroke(1.1.dp.toPx()),
                                 )
-                                // thin top highlight line
                                 drawRect(
                                     brush = Brush.horizontalGradient(
                                         listOf(Color.Transparent, Color.White.copy(alpha = 0.55f), Color.Transparent),
@@ -330,7 +380,14 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>) {
                                 )
                             }
                             val live = snapshot?.sessions?.firstOrNull { it.id == sid }
-                            MinimalSessionScreen(sessionId = sid, live = live, repo = repo, onBack = { screen = "office" }, pull = pull, maxPull = sheetHeightPx)
+                            MinimalSessionScreen(
+                                sessionId = sid,
+                                live = live,
+                                repo = repo,
+                                onBack = { screen = "office" },
+                                pull = pull,
+                                maxPull = sheetHeightPx,
+                            )
                         }
                     }
                 }

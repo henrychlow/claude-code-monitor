@@ -22,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -50,7 +51,7 @@ private fun archiveError(e: Throwable): String = when {
 fun ArchiveScreen(repo: Repository, onOpen: (String) -> Unit, onBack: () -> Unit) {
     var items by remember { mutableStateOf<List<ArchiveEntry>?>(null) }
     var err by remember { mutableStateOf<String?>(null) }
-    var attempt by rememberSaveable { mutableStateOf(0) }
+    var attempt by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(attempt) {
         try {
             items = repo.archive()

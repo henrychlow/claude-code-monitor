@@ -1,5 +1,6 @@
 package com.henry.claudepulse.ui
 
+import android.os.Build
 import android.provider.Settings
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
@@ -38,12 +39,19 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
@@ -63,6 +71,13 @@ val GlassTeal = Color(0xFF6EE7D8)
 val GlassDanger = Color(0xFFFF9C9C)
 val GlassText = Color(0xFFF1F4FA)
 val GlassMuted = Color(0xFF9AA6BD)
+
+// Glass surface tokens
+val GlassDarkTop = Color(0xB8101726)
+val GlassDarkBottom = Color(0x8F101726)
+val GlassDivider = Color(0x24FFFFFF)
+val GlassScrimTop = Color(0xD9080C16)
+val GlassScrimMid = Color(0x59080C16)
 
 // Layout grid: line 1 = screen gutter, line 2 = card content line (gutter + card padding), line 3 = trailing gutter
 val Gutter = 20.dp
@@ -89,6 +104,63 @@ fun rememberReducedMotion(): Boolean {
     }
 }
 
+/** Top-bar scrim: stronger frosted gradient behind headers so titles stay legible over bright aurora areas. */
+@Composable
+fun HeaderScrim(modifier: Modifier = Modifier) {
+    val brush = remember { Brush.verticalGradient(0f to GlassScrimTop, 0.55f to GlassScrimMid, 1f to Color.Transparent) }
+    Canvas(modifier) { drawRect(brush) }
+}
+
+/**
+ * Explicit API-gated frosted backdrop blur (for layers that hold a copy of the real background, e.g. the glass sheet).
+ * API 31+: RenderEffect via graphicsLayer; API < 31: no-op (callers fall back to a heavier translucent tint).
+ * Skips effect in Compose Preview (LocalInspectionMode) and when system animations are off.
+ */
+@Composable
+fun Modifier.frostedBackdropBlur(radius: Dp): Modifier {
+    val inspection = LocalInspectionMode.current
+    val reduced = rememberReducedMotion()
+    if (inspection || Build.VERSION.SDK_INT < 31) return this
+    val px = with(androidx.compose.ui.platform.LocalDensity.current) { radius.toPx() }
+    return this.graphicsLayer {
+        renderEffect = android.graphics.RenderEffect.createBlurEffect(
+            px, px, android.graphics.Shader.TileMode.CLAMP,
+        ).asComposeRenderEffect()
+    }
+}
+
+// AGSL edge refraction: samples the backdrop copy closer to the centre near the edges, bending light like liquid glass.
+private const val AGSL_EDGE_REFRACTION = """
+uniform shader content;
+uniform float2 uSize;
+uniform float uStrength;
+half4 main(float2 coord) {
+    float2 c = uSize * 0.5;
+    float2 d = coord - c;
+    float2 n = d / max(uSize * 0.5, float2(1.0, 1.0));
+    float edge = smoothstep(0.78, 1.0, max(abs(n.x), abs(n.y)));
+    float2 samplePos = c + d * (1.0 - uStrength * edge);
+    return content.eval(samplePos);
+}
+"""
+
+/** API 33+ AGSL runtime-shader edge refraction for a backdrop layer; no-op below 33 and in Preview. */
+@Composable
+fun Modifier.edgeRefraction(strength: Float = 0.04f): Modifier {
+    if (LocalInspectionMode.current || Build.VERSION.SDK_INT < 33) return this
+    val shader = remember(strength) {
+        runCatching {
+            android.graphics.RuntimeShader(AGSL_EDGE_REFRACTION).apply { setFloatUniform("uStrength", strength) }
+        }.getOrNull()
+    } ?: return this
+    return this.graphicsLayer {
+        runCatching {
+            shader.setFloatUniform("uSize", floatArrayOf(size.width, size.height))
+            renderEffect = android.graphics.RenderEffect.createRuntimeShaderEffect(shader, "content").asComposeRenderEffect()
+        }
+    }
+}
+
 /** Slow drifting aurora light behind every screen. */
 @Composable
 fun AuroraBackground(modifier: Modifier = Modifier) {
@@ -100,6 +172,7 @@ fun AuroraBackground(modifier: Modifier = Modifier) {
         animationSpec = infiniteRepeatable(tween(20000, easing = LinearEasing), RepeatMode.Restart),
         label = "auroraT",
     )
+    val inspection = LocalInspectionMode.current
     Canvas(modifier) {
         drawRect(GlassBg)
         val w = size.width
@@ -108,10 +181,14 @@ fun AuroraBackground(modifier: Modifier = Modifier) {
             val center = Offset(cx, cy)
             drawCircle(Brush.radialGradient(listOf(c, Color.Transparent), center = center, radius = r), radius = r, center = center)
         }
-        val a = (if (reduced) 0f else t) * 2f * PI.toFloat()
-        blob(w * (0.22f + 0.12f * sin(a)), h * (0.18f + 0.06f * cos(a)), w * 0.78f, Color(0x665B7CFF))
+        val a = (if (reduced || inspection) 0f else t) * 2f * PI.toFloat()
+        // low-frequency ambient light field: large soft blobs give glass surfaces tonal variation to refract
+        blob(w * (0.22f + 0.12f * sin(a)), h * (0.18f + 0.06f * cos(a)), w * 0.80f, Color(0x665B7CFF))
         blob(w * (0.86f + 0.10f * cos(a + 1.3f)), h * (0.36f + 0.08f * sin(a + 0.7f)), w * 0.68f, Color(0x548E6BFF))
         blob(w * (0.40f + 0.10f * sin(a + 2.1f)), h * (0.86f + 0.06f * cos(a + 1.8f)), w * 0.72f, Color(0x4A2DD4BF))
+        blob(w * (0.76f + 0.08f * sin(a + 2.9f)), h * (0.74f + 0.05f * cos(a + 0.4f)), w * 0.58f, Color(0x3D7FB3FF))
+        blob(w * (0.10f + 0.06f * cos(a + 1.9f)), h * (0.62f + 0.05f * sin(a + 2.6f)), w * 0.52f, Color(0x33C06BFF))
+        blob(w * (0.55f + 0.12f * sin(a + 0.9f)), h * (0.06f + 0.03f * cos(a + 1.1f)), w * 0.46f, Color(0x26FFD98A))
         drawRect(Brush.verticalGradient(listOf(Color(0x33000000), Color(0x00000000), Color(0x66000000))))
     }
 }
@@ -128,12 +205,14 @@ fun rememberPressScale(enabled: Boolean = true): Pair<MutableInteractionSource, 
     return src to scale
 }
 
-/** Frosted translucent panel with a specular rim; optional press/click with spring scale. */
+/** Frosted translucent panel with a clipped specular rim; optional press/click with spring scale. */
 @Composable
 fun GlassSurface(
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(22.dp),
     strong: Boolean = false,
+    dark: Boolean = false,
+    bright: Boolean = false,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
@@ -146,20 +225,6 @@ fun GlassSurface(
         animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 620f),
         label = "glassScale",
     )
-    val rim = Brush.linearGradient(
-        listOf(
-            Color.White.copy(alpha = if (strong) 0.55f else 0.36f),
-            Color.White.copy(alpha = 0.06f),
-            Color.White.copy(alpha = 0.05f),
-            Color.White.copy(alpha = if (strong) 0.30f else 0.16f),
-        ),
-    )
-    val fill = Brush.verticalGradient(
-        listOf(
-            Color.White.copy(alpha = if (strong) 0.17f else 0.115f),
-            Color.White.copy(alpha = if (strong) 0.07f else 0.045f),
-        ),
-    )
     Box(
         modifier
             .graphicsLayer {
@@ -167,15 +232,74 @@ fun GlassSurface(
                 scaleY = scale
             }
             .clip(shape)
-            .background(fill, shape)
-            .border(1.dp, rim, shape)
+            .drawWithCache {
+                val outline = shape.createOutline(size, layoutDirection, this)
+                val shapePath = Path().apply {
+                    when (outline) {
+                        is Outline.Rounded -> addRoundRect(outline.roundRect)
+                        is Outline.Generic -> addPath(outline.path)
+                        is Outline.Rectangle -> addRect(outline.rect)
+                        else -> addRect(Rect(0f, 0f, size.width, size.height))
+                    }
+                }
+                val fillBrush = when {
+                    dark -> Brush.verticalGradient(listOf(GlassDarkTop, GlassDarkBottom), startY = 0f, endY = size.height)
+                    bright -> Brush.verticalGradient(
+                        listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.11f)),
+                        startY = 0f, endY = size.height,
+                    )
+                    strong -> Brush.verticalGradient(
+                        listOf(Color.White.copy(alpha = 0.17f), Color.White.copy(alpha = 0.07f)),
+                        startY = 0f, endY = size.height,
+                    )
+                    else -> Brush.verticalGradient(
+                        listOf(Color.White.copy(alpha = 0.115f), Color.White.copy(alpha = 0.045f)),
+                        startY = 0f, endY = size.height,
+                    )
+                }
+                // directional specular rim; brighter (and faintly chromatic) for the refractive prompt pill
+                val borderBrush = if (bright) {
+                    Brush.linearGradient(
+                        0f to Color.White.copy(alpha = 0.66f),
+                        0.35f to GlassAccent2.copy(alpha = 0.34f),
+                        0.7f to GlassAccent.copy(alpha = 0.22f),
+                        1f to Color.White.copy(alpha = 0.42f),
+                        start = Offset(0f, 0f), end = Offset(size.width, size.height),
+                    )
+                } else {
+                    Brush.linearGradient(
+                        0f to Color.White.copy(alpha = if (strong) 0.52f else 0.36f),
+                        0.35f to Color.White.copy(alpha = 0.07f),
+                        0.72f to Color.White.copy(alpha = 0.05f),
+                        1f to Color.White.copy(alpha = if (strong) 0.28f else 0.16f),
+                        start = Offset(0f, 0f), end = Offset(size.width, size.height),
+                    )
+                }
+                val specular = Brush.horizontalGradient(
+                    listOf(Color.Transparent, Color.White.copy(alpha = if (bright) 0.55f else 0.40f), Color.Transparent),
+                    startX = 0f, endX = size.width,
+                )
+                val borderWidth = 0.9.dp.toPx()
+                val hairline = 1.dp.toPx()
+                onDrawBehind {
+                    drawPath(shapePath, fillBrush)
+                    if (dark) {
+                        // extra inner top highlight on dark translucent surfaces
+                        drawRect(
+                            Brush.verticalGradient(
+                                listOf(Color.White.copy(alpha = 0.10f), Color.Transparent),
+                                startY = 0f, endY = 28.dp.toPx(),
+                            ),
+                            topLeft = Offset(0f, 0f), size = Size(size.width, 28.dp.toPx()),
+                        )
+                    }
+                    drawPath(shapePath, borderBrush, style = Stroke(borderWidth))
+                    // clipped specular edge highlight along the top (no thick full frame)
+                    drawRect(specular, topLeft = Offset(0f, 0f), size = Size(size.width, hairline))
+                }
+            }
             .then(if (onClick != null) Modifier.clickable(interactionSource = src, indication = null, role = Role.Button, onClick = onClick) else Modifier),
     ) {
-        // top specular highlight
-        Box(
-            Modifier.align(Alignment.TopCenter).fillMaxWidth().height(1.dp)
-                .background(Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.38f), Color.Transparent))),
-        )
         Column(Modifier.padding(contentPadding), content = content)
     }
 }
@@ -206,29 +330,29 @@ fun GlassButton(
         label = "btnGlow",
     )
     val shape = RoundedCornerShape(18.dp)
-    val bg: Brush = when (style) {
-        GlassButtonStyle.Primary -> Brush.linearGradient(
-            listOf(
-                GlassAccent.copy(alpha = if (enabled) 0.95f else 0.32f),
-                GlassAccent2.copy(alpha = if (enabled) 0.88f else 0.28f),
-            ),
+    val bg: Brush = when {
+        !enabled -> Brush.verticalGradient(
+            listOf(Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.025f)),
         )
-        GlassButtonStyle.Secondary -> Brush.verticalGradient(
+        style == GlassButtonStyle.Primary -> Brush.linearGradient(listOf(GlassAccent.copy(alpha = 0.95f), GlassAccent2.copy(alpha = 0.88f)))
+        style == GlassButtonStyle.Secondary -> Brush.verticalGradient(
             listOf(Color.White.copy(alpha = if (pressed) 0.18f else 0.12f), Color.White.copy(alpha = 0.05f)),
         )
-        GlassButtonStyle.Danger -> Brush.verticalGradient(
+        else -> Brush.verticalGradient(
             listOf(GlassDanger.copy(alpha = if (pressed) 0.32f else 0.22f), GlassDanger.copy(alpha = 0.08f)),
         )
     }
-    val fg = when (style) {
-        GlassButtonStyle.Primary -> Color(0xFF08101F).copy(alpha = if (enabled) 1f else 0.55f)
-        GlassButtonStyle.Secondary -> GlassText.copy(alpha = if (enabled) 0.95f else 0.4f)
-        GlassButtonStyle.Danger -> GlassDanger.copy(alpha = if (enabled) 1f else 0.45f)
+    val fg = when {
+        !enabled -> GlassMuted.copy(alpha = 0.55f)
+        style == GlassButtonStyle.Primary -> Color(0xFF08101F)
+        style == GlassButtonStyle.Secondary -> GlassText.copy(alpha = 0.95f)
+        else -> GlassDanger
     }
-    val rimColor = when (style) {
-        GlassButtonStyle.Primary -> Color.White.copy(alpha = 0.55f)
-        GlassButtonStyle.Secondary -> Color.White.copy(alpha = 0.38f)
-        GlassButtonStyle.Danger -> GlassDanger.copy(alpha = 0.65f)
+    val rimColor = when {
+        !enabled -> Color.White.copy(alpha = 0.12f)
+        style == GlassButtonStyle.Primary -> Color.White.copy(alpha = 0.55f)
+        style == GlassButtonStyle.Secondary -> Color.White.copy(alpha = 0.38f)
+        else -> GlassDanger.copy(alpha = 0.65f)
     }
     Box(
         modifier

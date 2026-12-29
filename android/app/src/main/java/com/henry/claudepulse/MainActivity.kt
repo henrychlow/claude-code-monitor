@@ -77,6 +77,8 @@ import com.henry.claudepulse.ui.GlassBg
 import com.henry.claudepulse.ui.MinimalHomeScreen
 import com.henry.claudepulse.ui.MinimalSessionScreen
 import com.henry.claudepulse.ui.MinimalTheme
+import com.henry.claudepulse.ui.edgeRefraction
+import com.henry.claudepulse.ui.frostedBackdropBlur
 import com.henry.claudepulse.ui.rememberReducedMotion
 import com.henry.claudepulse.ui.SettingsScreen
 import kotlinx.coroutines.launch
@@ -236,14 +238,16 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>) {
                         val density = LocalDensity.current
                         val cornerPx = with(density) { 36.dp.toPx() }
                         Box(Modifier.fillMaxSize().graphicsLayer { translationY = sheetOffset.value + pull.value }.clip(shape)) {
-                            // gently frosted backdrop: the home screen pinned to screen space, barely magnified, heavily blurred
+                            // gently frosted backdrop: the home screen pinned to screen space; API 31+ RenderEffect blur,
+                            // API 33+ AGSL edge refraction on top, older APIs fall back to a slight scale magnify + heavier tint
+                            val legacyGlass = android.os.Build.VERSION.SDK_INT < 31
                             Box(
                                 Modifier.matchParentSize().graphicsLayer {
                                     translationY = -(sheetOffset.value + pull.value)
-                                    val sc = if (reducedMotion) 1f else 1.015f
+                                    val sc = if (reducedMotion || android.os.Build.VERSION.SDK_INT >= 33) 1f else 1.015f
                                     scaleX = sc
                                     scaleY = sc
-                                }.blur(30.dp, BlurredEdgeTreatment.Unbounded),
+                                }.frostedBackdropBlur(30.dp).edgeRefraction(0.04f),
                             ) {
                                 AuroraBackground(Modifier.matchParentSize())
                                 MinimalHomeScreen(
@@ -255,62 +259,76 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>) {
                                     animateEntrance = false,
                                 )
                             }
-                            // very light frosted tint (~30–40%): the home list and aurora show clearly through, like iOS control-center glass
+                            // very light frosted tint (~30–40%) on API 31+; older APIs without RenderEffect get a heavier tint
                             Box(
                                 Modifier.matchParentSize().background(
-                                    Brush.verticalGradient(listOf(Color(0x4D0B101C), Color(0x660B101C))),
+                                    Brush.verticalGradient(
+                                        if (legacyGlass) listOf(Color(0x8C0B101C), Color(0xA80B101C))
+                                        else listOf(Color(0x4D0B101C), Color(0x660B101C)),
+                                    ),
                                 ),
                             )
-                            // flowing curved edge: soft inner glow + chromatic sweep rim that picks up blue/violet/amber/mint like the reference
+                            // subtle clipped specular edge: thin directional rim + faint chromatic sweep + soft inner top glow
                             androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
                                 val w = size.width
                                 val h = size.height
-                                // glossy top-left sheet sheen
+                                val inset = 1.dp.toPx()
+                                val innerCorner = maxOf(0f, cornerPx - inset)
+                                val rr = CornerRadius(innerCorner, innerCorner)
+                                // soft glossy sheen near the top-left
                                 drawRect(
                                     brush = Brush.radialGradient(
-                                        colors = listOf(Color.White.copy(alpha = 0.16f), Color.Transparent),
-                                        center = Offset(w * 0.28f, h * 0.04f),
-                                        radius = h * 0.42f,
+                                        colors = listOf(Color.White.copy(alpha = 0.10f), Color.Transparent),
+                                        center = Offset(w * 0.24f, h * 0.02f),
+                                        radius = h * 0.34f,
                                     ),
                                 )
-                                fun stroke(inset: Float, width: Float, alpha: Float, color: Color = Color.White) {
-                                    drawRoundRect(
-                                        color = color.copy(alpha = alpha),
-                                        topLeft = Offset(inset, inset),
-                                        size = Size(w - inset * 2f, h - inset * 2f),
-                                        cornerRadius = CornerRadius(maxOf(0f, cornerPx - inset), maxOf(0f, cornerPx - inset)),
-                                        style = androidx.compose.ui.graphics.drawscope.Stroke(width),
-                                    )
-                                }
-                                stroke(1.dp.toPx(), 18.dp.toPx(), 0.04f)
-                                stroke(1.dp.toPx(), 11.dp.toPx(), 0.055f)
-                                stroke(1.dp.toPx(), 5.dp.toPx(), 0.09f)
-                                // chromatic rim: coloured light bleeding around the curved glass edge
+                                // soft inner top highlight (thin, clipped by the sheet shape)
+                                drawRoundRect(
+                                    color = Color.White.copy(alpha = 0.045f),
+                                    topLeft = Offset(inset, inset),
+                                    size = Size(w - inset * 2f, h - inset * 2f),
+                                    cornerRadius = rr,
+                                    style = androidx.compose.ui.graphics.drawscope.Stroke(5.dp.toPx()),
+                                )
+                                // thin directional specular rim
+                                drawRoundRect(
+                                    brush = Brush.linearGradient(
+                                        listOf(Color.White.copy(alpha = 0.50f), Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.16f)),
+                                        start = Offset(0f, 0f), end = Offset(w, h),
+                                    ),
+                                    topLeft = Offset(inset, inset),
+                                    size = Size(w - inset * 2f, h - inset * 2f),
+                                    cornerRadius = rr,
+                                    style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()),
+                                )
+                                // faint chromatic sweep highlight around the curved edge
                                 drawRoundRect(
                                     brush = Brush.sweepGradient(
                                         listOf(
-                                            Color(0x807FB3FF), // signal blue
-                                            Color(0x80B69CFF), // iris haze
-                                            Color(0x80FFD98A), // warm amber
-                                            Color(0x806EE7D8), // aurora mint
-                                            Color(0xB3FFFFFF), // bright glass highlight
-                                            Color(0x807FB3FF),
+                                            Color(0x667FB3FF),
+                                            Color(0x66B69CFF),
+                                            Color(0x66FFD98A),
+                                            Color(0x666EE7D8),
+                                            Color(0x99FFFFFF),
+                                            Color(0x667FB3FF),
                                         ),
                                         center = Offset(w / 2f, h / 2f),
                                     ),
-                                    topLeft = Offset(1.dp.toPx(), 1.dp.toPx()),
-                                    size = Size(w - 2.dp.toPx(), h - 2.dp.toPx()),
-                                    cornerRadius = CornerRadius(maxOf(0f, cornerPx - 1.dp.toPx()), maxOf(0f, cornerPx - 1.dp.toPx())),
-                                    style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()),
+                                    topLeft = Offset(inset, inset),
+                                    size = Size(w - inset * 2f, h - inset * 2f),
+                                    cornerRadius = rr,
+                                    style = androidx.compose.ui.graphics.drawscope.Stroke(1.1.dp.toPx()),
                                 )
-                                stroke(1.dp.toPx(), 1.2.dp.toPx(), 0.5f)
+                                // thin top highlight line
+                                drawRect(
+                                    brush = Brush.horizontalGradient(
+                                        listOf(Color.Transparent, Color.White.copy(alpha = 0.55f), Color.Transparent),
+                                        startX = 0f, endX = w,
+                                    ),
+                                    topLeft = Offset(0f, 0f), size = Size(w, 1.dp.toPx()),
+                                )
                             }
-                            // gentle top sheen
-                            Box(
-                                Modifier.align(Alignment.TopCenter).fillMaxWidth().height(1.dp).background(
-                                    Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.65f), Color.Transparent)),
-                                ),
-                            )
                             val live = snapshot?.sessions?.firstOrNull { it.id == sid }
                             MinimalSessionScreen(sessionId = sid, live = live, repo = repo, onBack = { screen = "office" }, pull = pull, maxPull = sheetHeightPx)
                         }

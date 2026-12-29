@@ -74,6 +74,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -155,7 +156,9 @@ fun MinimalSessionScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.fillMaxWidth()) {
+                HeaderScrim(Modifier.matchParentSize())
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 PullDownNotch(pull = pull, scope = scope, onBack = onBack, maxPull = maxPull)
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 4.dp),
@@ -186,6 +189,7 @@ fun MinimalSessionScreen(
                     MinimalStatusDot(tint, pulse = waiting)
                     Spacer(Modifier.width(8.dp))
                     Text(label, fontSize = 12.sp, color = tint)
+                }
                 }
                 }
             }
@@ -343,10 +347,11 @@ private fun MinimalStatusDot(color: Color, pulse: Boolean, size: Int = 7) {
 }
 
 @Composable
-private fun MinimalCard(strong: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+private fun MinimalCard(strong: Boolean = false, dark: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     GlassSurface(
         shape = RoundedCornerShape(22.dp),
         strong = strong,
+        dark = dark,
         contentPadding = PaddingValues(CardPad),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -366,20 +371,24 @@ private fun MinimalInfoRow(s: Session, now: Long) {
 
 @Composable
 private fun MinimalStats(s: Session) {
-    MinimalCard {
+    MinimalCard(dark = true) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             MinimalStat("Input", compact(s.usage.input))
             MinimalStat("Output", compact(s.usage.output))
             MinimalStat("Cache R", compact(s.usage.cacheRead))
             MinimalStat("Cache W", compact(s.usage.cacheWrite))
         }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(GlassDivider))
         val w = s.context.window
         if (w != null && w > 0) {
             val frac = (s.context.tokens.toFloat() / w).coerceIn(0f, 1f)
             LiquidProgress(frac, Modifier.fillMaxWidth())
-            Text("context: ${compact(s.context.tokens)} / ${compact(w)} (${(frac * 100).toInt()}%)", fontSize = 11.sp, color = GlassMuted)
+            Text(
+                "context: ${compact(s.context.tokens)} / ${compact(w)} (${(frac * 100).toInt()}%)",
+                fontSize = 12.sp, color = GlassMuted, style = TextStyle(fontFeatureSettings = "tnum"),
+            )
         } else {
-            Text("context: ${compact(s.context.tokens)} tokens", fontSize = 11.sp, color = GlassMuted)
+            Text("context: ${compact(s.context.tokens)} tokens", fontSize = 12.sp, color = GlassMuted, style = TextStyle(fontFeatureSettings = "tnum"))
         }
     }
 }
@@ -387,7 +396,7 @@ private fun MinimalStats(s: Session) {
 @Composable
 private fun MinimalStat(label: String, value: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = GlassText)
+        Text(value, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = GlassText, style = TextStyle(fontFeatureSettings = "tnum"))
         Text(label, fontSize = 11.sp, color = GlassMuted)
     }
 }
@@ -504,6 +513,7 @@ private fun MinimalUserBubble(text: String, hasGroup: Boolean, allExpanded: Bool
         GlassSurface(
             shape = RoundedCornerShape(18.dp),
             strong = true,
+            bright = true,
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
             modifier = Modifier.wrapContentWidth(),
         ) {
@@ -594,6 +604,7 @@ private fun MinimalPromptBar(
 ) {
     GlassSurface(
         shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+        dark = true,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -636,9 +647,9 @@ private fun MinimalPromptBar(
             ) { fb ->
                 Text(
                     fb?.first ?: "Sent turns run detached — your terminal won't mirror them.",
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = when {
-                        fb == null -> GlassMuted
+                        fb == null -> GlassText.copy(alpha = 0.72f)
                         fb.second -> GlassDanger
                         else -> GlassAccent
                     },

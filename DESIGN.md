@@ -148,6 +148,9 @@ A dark, low-saturation glass palette with one blue accent and two semantic signa
 - **Moon White** (#F1F4FA): primary text and icons.
 - **Slate Mist** (#9AA6BD): secondary text, labels, placeholders, idle status.
 - **Glass Rim** (#33FFFFFF, gradient 0.36→0.16): card and button borders.
+- **Glass Dark** (#B8101726 → #8F101726): translucent dark glass surface for the metrics card and bottom composer dock.
+- **Glass Divider** (#24FFFFFF): hairline contrast between metrics stats and context bar.
+- **Header Scrim** (#D9080C16 → #59080C16 → transparent): top-bar protection gradient behind titles and status pills.
 
 ### Named Rules
 **The One Accent Rule.** Signal Blue (with Iris Haze only in gradients) is the only decorative colour; Aurora Mint is reserved for live/connected state and Soft Coral for urgency and errors — never decoration.
@@ -183,7 +186,9 @@ A three-line grid keeps every screen uniform: **line 1** is the 20dp screen gutt
 **No drop shadows.** Depth is purely rim-lit glass over the aurora:
 - **Surface fill**: vertical white gradient 11.5% → 4.5% (normal) / 17% → 7% (`strong` for pending cards and prompt bubbles).
 - **Rim**: 1dp linear-gradient border white 0.36 → 0.06 → 0.05 → 0.16, brightening to 0.55/0.30 for strong surfaces.
-- **Specular**: 1dp horizontal white highlight (transparent → 38% → transparent) across the top edge of every glass surface.
+- **Specular**: surfaces draw their fill and a directional gradient rim (linear, top-left bright → bottom-right faint) through `drawWithCache` (brushes built once per size), plus a clipped 1dp top-edge specular line — no thick uniform frame. The prompt pill adds a slightly brighter fill and faint chromatic rim; the sheet adds a soft 5dp inner top highlight, thin directional rim, faint sweep-gradient highlight and AGSL edge refraction on API 33+.
+- **Header protection**: every screen header sits on a `HeaderScrim` gradient so titles and status pills stay legible over bright aurora patches.
+- **Backdrop depth**: the aurora is a low-frequency ambient light field (six large drifting radial blobs: blue, violet, mint, sky, magenta, warm) giving glass surfaces tonal variation to refract.
 - **Backdrop**: `AuroraBackground` — three large radial blobs (blue #5B7CFF, violet #8E6BFF, mint #2DD4BF at 25–40% alpha) drifting on a 20s loop over `#070A12`, with a soft vertical vignette.
 
 ## Shapes
@@ -198,9 +203,13 @@ Generously rounded, capsule-leaning forms: buttons and prompt bubbles 18dp, card
 
 **Glass cards.** 22dp `GlassSurface` with 16dp inner padding and 12dp vertical rhythm; `strong = true` for anything requiring an answer (pending permission with Soft Coral headline, pending question with Iris Haze headline).
 
+**Bottom composer.** A cohesive dark frosted dock (`GlassSurface(dark = true)`, top corners 22dp) holding queued prompts, the glass prompt field, a clearly differentiated Send (primary gradient when enabled; neutral translucent glass with muted text when disabled) and a legible 12sp helper/feedback line.
+
 **Inputs.** `OutlinedTextField` with transparent glass fill (7% focus / 5.5% rest), 16dp radius, Signal Blue focus rim, Slate Mist label, single-line for URL and token.
 
 **Prompt bubbles & activity rows.** User prompts are right-aligned `strong` glass bubbles with the prompt text and an Expand all/Collapse all text action beneath. Activity rows (Thinking, tool name, result, claude) are collapsed by default and hidden until their prompt's Expand all; revealed rows unfurl staggered (28ms steps, capped 220ms), display monospace for tool/result and italic for thinking, with a ▸ chevron rotating to ▾. Individual rows can be collapsed.
+
+**Metrics card.** Translucent dark glass (`GlassSurface(dark = true)`) with an inner top highlight, a 1dp `GlassDivider` between the four token stats and the context bar, and tabular numerals (`tnum`) on values and percentages.
 
 **Liquid progress.** 6dp capsule track (white 10%) with Signal Blue → Iris Haze fill animated by spring and a slow 2.8s white sheen sweep; used for session context fill.
 

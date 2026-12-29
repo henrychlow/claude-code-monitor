@@ -83,10 +83,12 @@ fun MinimalHomeScreen(
         containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            Box(Modifier.fillMaxWidth()) {
+                HeaderScrim(Modifier.matchParentSize())
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                 Column(Modifier.weight(1f)) {
                     Text("Sessions", fontWeight = FontWeight.SemiBold, fontSize = 22.sp, color = GlassText)
                     ConnectionLine(connection)
@@ -100,6 +102,7 @@ fun MinimalHomeScreen(
                     modifier = Modifier.size(48.dp),
                 ) {
                     Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = GlassText, modifier = Modifier.size(18.dp))
+                }
                 }
             }
         },

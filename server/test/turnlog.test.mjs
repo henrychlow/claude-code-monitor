@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync, chmodSync, mkdirSync, utimesSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync, chmodSync, mkdirSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DONE_MARKER, buildCommandScript, formatStreamLine, makeDoneMarker, openTurnWindow, pruneTurnFiles } from "../src/turnlog.mjs";
+import { DONE_MARKER, buildCommandScript, claimTurnWindow, formatStreamLine, isTurnWindowAlive, makeDoneMarker, openTurnWindow, prepareTurnLog, pruneTurnFiles, turnPaths } from "../src/turnlog.mjs";
 import { spawnResume, isPhoneTurn, killPhoneTurns } from "../src/resume.mjs";
 
 const TAIL_TURN = new URL("../src/tail-turn.mjs", import.meta.url).pathname;
@@ -36,8 +36,9 @@ test("formatStreamLine turns events into readable lines", () => {
 });
 
 test("command script quotes paths and openTurnWindow writes an owner-only .command", () => {
-  const script = buildCommandScript({ logPath: "/tmp/a b/x.log", cwd: "/Users/it's", nodeBin: "/n", tailScript: "/t.mjs" });
+  const script = buildCommandScript({ logPath: "/tmp/a b/x.log", cwd: "/Users/it's", heartbeatPath: "/tmp/a b/x.alive", startOffset: 42, nodeBin: "/n", tailScript: "/t.mjs" });
   assert.match(script, /^#!\/bin\/zsh\ncd '\/Users\/it'\\''s'\n/);
+  assert.match(script, /'\/t\.mjs' '\/tmp\/a b\/x\.log' '\/tmp\/a b\/x\.alive' 42\n$/);
   const dir = mkdtempSync(join(tmpdir(), "co-tl-"));
   const logPath = join(dir, "turn.log");
   writeFileSync(logPath, "hi\n");
@@ -82,10 +83,13 @@ test("spawnResume streams readable log, opens window, and writes done marker", a
   assert.match(log, /— result \(1\.2s, 1 turns\)/);
   assert.ok(log.includes(DONE_MARKER));
   assert.match(log, /--- turn complete --- [0-9a-f-]+ \(exit 0\)/);
-  assert.equal(readdirSync(join(stateDir, "turns")).length, 1);
+  // Stable per-session log + opening claim; no per-turn files.
+  const base = opened[0].logPath.split("/").pop().replace(/\.log$/, "");
+  assert.deepEqual(readdirSync(join(stateDir, "turns")).sort(), [`${base}.alive`, `${base}.log`]);
   assert.equal(statSync(opened[0].logPath).mode & 0o777, 0o600);
   assert.equal(statSync(join(stateDir, "turns")).mode & 0o777, 0o700);
-  assert.equal(opened[0].doneMarker.startsWith(DONE_MARKER), true);
+  assert.equal(opened[0].heartbeatPath, opened[0].logPath.replace(/\.log$/, ".alive"));
+  assert.equal(opened[0].startOffset, 0);
 });
 
 test("spawnResume does not open a window when showTerminal is false", async () => {
@@ -231,14 +235,25 @@ test("spawnResume flushes a final partial stream line on close", async () => {
 test("pruneTurnFiles removes only old own logs/commands", () => {
   const dir = mkdtempSync(join(tmpdir(), "co-prune-"));
   const old = Date.now() / 1000 - 10 * 24 * 60 * 60;
-  for (const name of ["sess-1-123.log", "sess-1-123.command", "recent-2-456.log"]) {
+  for (const name of [
+    "sess-1-123.log", "sess-1-123.command", "recent-2-456.log",
+    "stable-aaaaaaaa.log", "stable-aaaaaaaa.command", "stable-aaaaaaaa.alive", "stable-aaaaaaaa.log.old",
+    "active-bbbbbbbb.log", "active-bbbbbbbb.command", "active-bbbbbbbb.alive",
+  ]) {
     writeFileSync(join(dir, name), "x");
   }
   writeFileSync(join(dir, "keep.txt"), "keep");
-  utimesSync(join(dir, "sess-1-123.log"), old, old);
-  utimesSync(join(dir, "sess-1-123.command"), old, old);
-  assert.equal(pruneTurnFiles(dir, { maxAgeMs: 7 * 24 * 60 * 60_000 }), 2);
-  assert.deepEqual(readdirSync(dir).sort(), ["keep.txt", "recent-2-456.log"]);
+  for (const name of readdirSync(dir)) {
+    if (name !== "keep.txt" && name !== "recent-2-456.log" && name !== "active-bbbbbbbb.alive") {
+      utimesSync(join(dir, name), old, old);
+    }
+  }
+  // Legacy pair (2) + whole stable trio/rotation (4); the active session's
+  // old log/command survive because its heartbeat sibling is recent.
+  assert.equal(pruneTurnFiles(dir, { maxAgeMs: 7 * 24 * 60 * 60_000 }), 6);
+  assert.deepEqual(readdirSync(dir).sort(), [
+    "active-bbbbbbbb.alive", "active-bbbbbbbb.command", "active-bbbbbbbb.log", "keep.txt", "recent-2-456.log",
+  ]);
 });
 
 test("tail-turn reads appended chunks, handles truncation and exits on unique marker", async () => {
@@ -292,4 +307,97 @@ test("killPhoneTurns kills the active child and clears phoneTurns", async () => 
   assert.equal(killPhoneTurns(), 1);
   await exitPromise;
   assert.equal(isPhoneTurn("sess-kill"), false);
+});
+
+test("second turn for the same session reuses the window; stale heartbeat reopens; other sessions open separately", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "co-res-reuse-"));
+  const stateDir = join(dir, "state");
+  const bin = join(dir, "fake.sh");
+  writeFileSync(bin, "#!/bin/sh\ncat > /dev/null\n");
+  chmodSync(bin, 0o755);
+  const opened = [];
+  const turn = (sessionId, text) => new Promise((resolve) => {
+    spawnResume({
+      sessionId, cwd: dir, mode: "default", text, claudeBin: bin, stateDir,
+      showTerminal: true, openWindow: (o) => opened.push(o), onExit: () => resolve(),
+    });
+  });
+  await turn("sess-reuse", "first prompt");
+  await turn("sess-reuse", "second prompt");
+  assert.equal(opened.length, 1, "second turn must not open a new Terminal window");
+  const log = readFileSync(opened[0].logPath, "utf8");
+  assert.match(log, /You: first prompt/);
+  assert.match(log, /You: second prompt/);
+  assert.equal((log.match(/turn complete/g) ?? []).length, 2);
+  // Simulate Henry closing the window long ago: dead pid + old heartbeat.
+  const stale = Date.now() - 60 * 60_000;
+  writeFileSync(opened[0].heartbeatPath, `999999\n${stale}\n`);
+  utimesSync(opened[0].heartbeatPath, stale / 1000, stale / 1000);
+  await turn("sess-reuse", "third prompt");
+  assert.equal(opened.length, 2, "closed/stale window must reopen");
+  assert.equal(opened[1].logPath, opened[0].logPath, "same stable log");
+  assert.ok(opened[1].startOffset > 0, "reopened window tails from the new turn, not history");
+  await turn("sess-other", "other session");
+  assert.equal(opened.length, 3, "a different session gets its own window");
+  assert.notEqual(opened[2].logPath, opened[0].logPath);
+});
+
+test("isTurnWindowAlive honours claim, fresh heartbeat, live pid, and staleness", () => {
+  const dir = mkdtempSync(join(tmpdir(), "co-alive-"));
+  const hb = join(dir, "s.alive");
+  assert.equal(isTurnWindowAlive(hb), false);
+  claimTurnWindow(hb);
+  assert.equal(isTurnWindowAlive(hb), true);
+  assert.equal(isTurnWindowAlive(hb, { now: Date.now() + 60_000 }), false, "opening claim expires");
+  writeFileSync(hb, `${process.pid}\n${Date.now()}\n`);
+  assert.equal(isTurnWindowAlive(hb), true);
+  // Stale timestamp but pid alive (Mac woke from sleep): still open.
+  writeFileSync(hb, `${process.pid}\n${Date.now() - 5 * 60_000}\n`);
+  assert.equal(isTurnWindowAlive(hb), true);
+  writeFileSync(hb, `999999\n${Date.now() - 5 * 60_000}\n`);
+  assert.equal(isTurnWindowAlive(hb, { isPidAlive: () => false }), false);
+  writeFileSync(hb, `${process.pid}\n${Date.now() - 60 * 60_000}\n`);
+  assert.equal(isTurnWindowAlive(hb), false, "very old heartbeat never suppresses reopening");
+});
+
+test("prepareTurnLog appends with offset and rotates an oversized log", () => {
+  const dir = mkdtempSync(join(tmpdir(), "co-prep-"));
+  const turnsDir = join(dir, "turns");
+  const first = prepareTurnLog({ turnsDir, sessionId: "sess-prep", header: "header one\n" });
+  assert.equal(first.startOffset, 0);
+  const second = prepareTurnLog({ turnsDir, sessionId: "sess-prep", header: "header two\n" });
+  assert.equal(second.startOffset, "header one\n".length);
+  assert.equal(second.logPath, first.logPath);
+  assert.match(readFileSync(first.logPath, "utf8"), /header one\n\nheader two/);
+  appendFileSync(first.logPath, "x".repeat(2048));
+  const third = prepareTurnLog({ turnsDir, sessionId: "sess-prep", header: "header three\n", maxBytes: 1024 });
+  assert.equal(third.startOffset, 0);
+  assert.equal(readFileSync(first.logPath, "utf8"), "header three\n");
+  assert.match(readFileSync(third.rotatedPath, "utf8"), /header one/);
+  assert.equal(statSync(first.logPath).mode & 0o777, 0o600);
+  // Case-only-differing ids get different files.
+  assert.notEqual(turnPaths(turnsDir, "Sess-Prep").logPath.toLowerCase(), first.logPath.toLowerCase());
+});
+
+test("tail-turn stays alive across turns, heartbeats, and cleans up on SIGHUP", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "co-tail-live-"));
+  const logPath = join(dir, "sess-aaaaaaaa.log");
+  const heartbeatPath = join(dir, "sess-aaaaaaaa.alive");
+  writeFileSync(logPath, "turn one\n");
+  const child = spawn(process.execPath, [TAIL_TURN, logPath, heartbeatPath, "0"], { stdio: ["ignore", "pipe", "pipe"] });
+  let out = "";
+  child.stdout.on("data", (c) => (out += c));
+  const closed = new Promise((resolve) => child.on("close", resolve));
+  try {
+    await waitFor(() => out.includes("turn one"));
+    await waitFor(() => existsSync(heartbeatPath) && readFileSync(heartbeatPath, "utf8").startsWith(`${child.pid}\n`));
+    appendFileSync(logPath, `${makeDoneMarker()} (exit 0)\nturn two\n`);
+    await waitFor(() => out.includes("turn two"));
+    assert.equal(child.exitCode, null, "tail must not exit on turn complete");
+    child.kill("SIGHUP"); // Terminal window closed
+    await closed;
+    assert.equal(existsSync(heartbeatPath), false, "heartbeat removed so next turn reopens");
+  } finally {
+    try { child.kill("SIGKILL"); } catch {}
+  }
 });

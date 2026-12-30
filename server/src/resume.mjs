@@ -1,10 +1,10 @@
 import { spawn } from "node:child_process";
-import { accessSync, appendFileSync, chmodSync, constants, mkdirSync, statSync, writeFileSync } from "node:fs";
+import { accessSync, appendFileSync, constants, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { CLAUDE_BIN } from "./agents.mjs";
 import { isValidSessionId } from "./ids.mjs";
-import { formatStreamLine, makeDoneMarker, openTurnWindow, pruneTurnFiles } from "./turnlog.mjs";
+import { claimTurnWindow, formatStreamLine, isTurnWindowAlive, makeDoneMarker, openTurnWindow, prepareTurnLog, turnPaths } from "./turnlog.mjs";
 
 const phoneTurns = new Set();
 const activeChildren = new Map();
@@ -88,15 +88,19 @@ export function spawnResume({
   }
   activeChildren.set(sessionId, child);
 
+  // Stable per-session log: every phone prompt appends to the same file and
+  // continues in the same Terminal window; a new window opens only when no
+  // live tail heartbeat exists for this session (first turn, or Henry closed it).
   const turnsDir = join(stateDir, "turns");
-  const logPath = join(turnsDir, `${sessionId.slice(0, 8)}-${Date.now()}.log`);
   const doneMarker = makeDoneMarker();
+  let { logPath, heartbeatPath } = turnPaths(turnsDir, sessionId);
+  let startOffset = 0;
   try {
-    mkdirSync(turnsDir, { recursive: true, mode: 0o700 });
-    chmodSync(turnsDir, 0o700);
-    pruneTurnFiles(turnsDir);
-    writeFileSync(logPath, `[${new Date().toLocaleTimeString()}] Phone prompt → ${cwd}\n\nYou: ${text.trim()}\n\n`, { mode: 0o600 });
-    chmodSync(logPath, 0o600);
+    ({ logPath, heartbeatPath, startOffset } = prepareTurnLog({
+      turnsDir,
+      sessionId,
+      header: `[${new Date().toLocaleTimeString()}] Phone prompt → ${cwd}\n\nYou: ${text.trim()}\n\n`,
+    }));
   } catch {}
   const log = (s) => {
     try {
@@ -105,7 +109,10 @@ export function spawnResume({
   };
   if (showTerminal) {
     try {
-      openWindow({ logPath, cwd, doneMarker });
+      if (!isTurnWindowAlive(heartbeatPath)) {
+        claimTurnWindow(heartbeatPath);
+        openWindow({ logPath, cwd, heartbeatPath, startOffset });
+      }
     } catch {}
   }
 

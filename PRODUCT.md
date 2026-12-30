@@ -20,7 +20,7 @@ Success: the user can leave the Mac working and handle approvals, questions, and
 
 ## Positioning
 
-A personal, self-hosted mobile control plane for Claude Code that works with third-party model gateways (where Anthropic's built-in Remote Control is unavailable): Claude Code hooks + local session JSONL transcripts are the data source, phone prompts run via `claude -p --resume`, and each phone turn streams into a live Terminal window on the Mac so computer and phone stay in sync. No cloud relay, no accounts.
+A personal, self-hosted mobile control plane for Claude Code that works with third-party model gateways (where Anthropic's built-in Remote Control is unavailable): Claude Code hooks + local session JSONL transcripts are the data source, phone prompts run via `claude -p --resume`, and phone turns stream into one live Terminal window per session on the Mac (later prompts continue in the same window) so computer and phone stay in sync. No cloud relay, no accounts.
 
 ## Operating Context
 
@@ -35,7 +35,7 @@ Confirmed capabilities:
 - Live session list (status, elapsed, token totals, context fill, pending count) with SSE updates and foreground notifications.
 - Session detail: own prompts grouped with expandable thinking/tool/result steps (collapsed by default; "Expand all" per prompt), token and context stats, elapsed time, approve/deny permission cards, AskUserQuestion answer UI (single, multi-select, Other), pinned prompt bar with queue.
 - Hooks: `PermissionRequest`, `PreToolUse(AskUserQuestion)`, `Stop`; 280 s answer window (terminal fallback for interactive sessions; explicit deny for phone-sent turns); local-only, bearer-authenticated hook routes and a loopback/Tailscale/`*.ts.net` host allowlist on the hook client.
-- Phone prompts queued (cap 50 per session) and run with `claude -p --resume` (+ stream-json, never `bypassPermissions`), with a live Terminal tail window on the Mac; archive of older sessions; persisted queues survive restarts and pause spawning while agent discovery is stale.
+- Phone prompts queued (cap 50 per session) and run with `claude -p --resume` (+ stream-json, never `bypassPermissions`), with one live Terminal tail window per session on the Mac (reused across turns, reopened if closed); archive of older sessions; persisted queues survive restarts and pause spawning while agent discovery is stale.
 - Single minimalist UI theme ("Claude Pulse"); app package `com.henry.claudepulse`, version 1.2.0.
 
 Confirmed durable constraints:

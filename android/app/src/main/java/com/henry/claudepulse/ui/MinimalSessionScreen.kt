@@ -42,8 +42,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -1511,7 +1509,7 @@ private fun MinimalPromptBar(
     val displayMessage = when {
         sending -> "Sending…"
         feedbackText.isNotEmpty() -> feedbackText
-        else -> "Sends run as a new turn and open a live log in Terminal on your Mac."
+        else -> "Sends run as a new turn and continue in the same Terminal window on your Mac."
     }
     val showHelper = !compact || sending || feedbackText.isNotEmpty() || feedbackError
     val messageColor = when {
@@ -1530,8 +1528,7 @@ private fun MinimalPromptBar(
                 Modifier
                     .widthIn(max = ContentMaxWidth)
                     .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .imePadding()
+                    .imeOrNavigationBarsPadding()
                     .padding(horizontal = Gutter, vertical = if (compact) RowGap else ItemGap),
                 verticalArrangement = Arrangement.spacedBy(RowGap),
             ) {

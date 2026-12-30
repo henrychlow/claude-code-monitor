@@ -30,6 +30,10 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -270,6 +274,17 @@ fun Throwable.shortMessage(fallback: String = "Something went wrong"): String {
     if (first.isEmpty()) return fallback
     return if (first.length > 160) first.take(157).trimEnd() + "…" else first
 }
+
+/**
+ * Bottom padding for content that must clear the keyboard when it is open and
+ * the navigation bar when it is not. The IME inset already spans the
+ * navigation-bar area, so stacking imePadding() on navigationBarsPadding()
+ * double-counts it and leaves a navigation-bar-sized gap above the keyboard;
+ * the union takes the larger of the two instead.
+ */
+@Composable
+fun Modifier.imeOrNavigationBarsPadding(): Modifier =
+    windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
 
 /** Top-bar scrim: stronger frosted gradient behind headers so titles stay legible over bright aurora areas. */
 @Composable

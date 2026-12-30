@@ -1,5 +1,21 @@
 import { randomUUID } from "node:crypto";
 
+export const MAX_ANSWER_LENGTH = 4000;
+
+export function validateQuestions(questions) {
+  if (!Array.isArray(questions) || questions.length === 0) return "questions required";
+  const seen = new Set();
+  for (const q of questions) {
+    if (!q || typeof q !== "object" || Array.isArray(q)) return "invalid question";
+    if (typeof q.question !== "string" || !q.question.trim()) return "invalid question";
+    const key = q.question.trim();
+    if (seen.has(key)) return "duplicate question";
+    seen.add(key);
+    if (q.options !== undefined && !Array.isArray(q.options)) return "invalid question options";
+  }
+  return null;
+}
+
 export class ActionStore {
   constructor({ waitMs = 280_000, onChange = () => {} } = {}) {
     this.waitMs = waitMs;
@@ -48,7 +64,9 @@ export class ActionStore {
       if (!answers || typeof answers !== "object" || Array.isArray(answers)) return false;
       const got = Object.keys(answers);
       if (got.length !== want.size || got.some((k) => !want.has(k))) return false;
-      if (got.some((k) => typeof answers[k] !== "string" || !answers[k].trim())) return false;
+      if (got.some((k) => typeof answers[k] !== "string" || !answers[k].trim() || answers[k].length > MAX_ANSWER_LENGTH)) {
+        return false;
+      }
       decision = { answers };
     }
     clearTimeout(entry.timer);

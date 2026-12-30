@@ -21,13 +21,17 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 class MonitorService : Service() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val notificationManager by lazy { getSystemService(NotificationManager::class.java) }
     private var repo: Repository? = null
     private var repoConfig: Pair<String, String>? = null
     private var snapshotJob: Job? = null
     private var connectionJob: Job? = null
-    private val posted = mutableMapOf<Int, String>()
+
+    // Keyed by notification id so stale/removed entries can be dropped cleanly.
+    private val postedContent = mutableMapOf<Int, String>()
+    private val seenPendingIds = mutableMapOf<Int, MutableSet<String>>()
+    private val idBySession = mutableMapOf<String, Int>()
 
     override fun onCreate() {
         super.onCreate()
@@ -54,34 +58,38 @@ class MonitorService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val store = SettingsStore(this)
-        startForeground(ONGOING_ID, ongoingNotification(getString(R.string.notification_connecting_text)))
         val config = store.serverUrl to store.token
         if (config.second.isBlank()) {
-            stopRepo()
             _running.value = false
+            stopRepo(clearNotifications = true)
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
         }
+        startForeground(
+            ONGOING_ID,
+            ongoingNotification(ongoingText(repo?.connection?.value ?: "connecting")),
+        )
         _running.value = true
         if (repo == null || repoConfig != config) {
-            stopRepo()
+            // Keep already-posted pending notifications and their alerted ids across config changes
+            // so reconnecting with a new token doesn't re-alert the same waiting request.
+            stopRepo(clearNotifications = false)
             repoConfig = config
-            val r = Repository(Api({ store.serverUrl }, { store.token }))
+            val r = Repository(Api({ config.first }, { config.second }))
             repo = r
             r.start(scope)
-            // Collect on Main so the posted-notification map is owned by one thread.
-            snapshotJob = scope.launch(Dispatchers.Main.immediate) {
+            snapshotJob = scope.launch {
                 r.snapshot.collectLatest { snap -> if (snap != null) updateNotifications(snap) }
             }
-            connectionJob = scope.launch(Dispatchers.Main.immediate) {
+            connectionJob = scope.launch {
                 r.connection.collect { connection -> updateOngoing(connection) }
             }
         }
         return START_STICKY
     }
 
-    private fun stopRepo() {
+    private fun stopRepo(clearNotifications: Boolean) {
         snapshotJob?.cancel()
         connectionJob?.cancel()
         snapshotJob = null
@@ -89,17 +97,30 @@ class MonitorService : Service() {
         repo?.stop()
         repo = null
         repoConfig = null
-        cancelPostedNotifications()
+        if (clearNotifications) cancelPostedNotifications()
     }
 
     private fun cancelPostedNotifications() {
-        if (posted.isEmpty()) return
-        for (id in posted.keys) notificationManager.cancel(id)
-        posted.clear()
+        for (id in postedContent.keys) notificationManager.cancel(id)
+        postedContent.clear()
+        seenPendingIds.clear()
     }
 
-    private fun pendingNotificationId(sessionId: String): Int =
-        (sessionId.hashCode() and 0x3fffffff) + 2
+    private fun clearAllNotificationState() {
+        cancelPostedNotifications()
+        idBySession.clear()
+    }
+
+    private fun notificationId(sessionId: String): Int {
+        idBySession[sessionId]?.let { return it }
+        val used = idBySession.values.toSet()
+        var candidate = (sessionId.hashCode() and 0x3fffffff) + 2
+        while (candidate in used || candidate == ONGOING_ID) {
+            candidate = if (candidate >= 0x3fffffff) 2 else candidate + 1
+        }
+        idBySession[sessionId] = candidate
+        return candidate
+    }
 
     private fun mainPendingIntent(requestCode: Int): PendingIntent {
         val open = Intent(this, MainActivity::class.java).apply {
@@ -113,8 +134,8 @@ class MonitorService : Service() {
         )
     }
 
-    private fun ongoingNotification(text: String): android.app.Notification {
-        val builder = NotificationCompat.Builder(this, CHANNEL_ONGOING)
+    private fun ongoingNotification(text: String): android.app.Notification =
+        NotificationCompat.Builder(this, CHANNEL_ONGOING)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(ContextCompat.getColor(this, R.color.signal_blue))
             .setContentTitle(getString(R.string.app_name))
@@ -124,29 +145,27 @@ class MonitorService : Service() {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
-        return builder.build()
+            .build()
+
+    private fun ongoingText(connection: String): String = when {
+        connection == "live" -> getString(R.string.notification_monitoring_text)
+        connection == "reconnecting" -> getString(R.string.notification_reconnecting_text)
+        connection.startsWith("offline") -> getString(R.string.notification_offline_text)
+        connection == "no token" -> getString(R.string.notification_paused_text)
+        else -> getString(R.string.notification_connecting_text)
     }
 
     private fun updateOngoing(connection: String) {
-        val text = when {
-            connection == "live" -> getString(R.string.notification_monitoring_text)
-            connection == "reconnecting" -> getString(R.string.notification_reconnecting_text)
-            connection.startsWith("offline") -> getString(R.string.notification_offline_text)
-            connection == "no token" -> getString(R.string.notification_paused_text)
-            else -> getString(R.string.notification_connecting_text)
-        }
-        notificationManager.notify(ONGOING_ID, ongoingNotification(text))
+        notificationManager.notify(ONGOING_ID, ongoingNotification(ongoingText(connection)))
     }
 
     private fun updateNotifications(snap: Snapshot) {
-        val want = mutableMapOf<Int, String>()
+        val wantIds = mutableSetOf<Int>()
         for (s in snap.sessions) {
             val pend = visiblePending(s.pending)
             val p = pend.firstOrNull() ?: continue
-            val nid = pendingNotificationId(s.id)
-            val signature = "${p.id}:${pend.size}"
-            want[nid] = signature
-            if (posted[nid] == signature) continue
+            val nid = notificationId(s.id)
+            wantIds.add(nid)
             val base = if (p.kind == "permission") {
                 getString(R.string.notification_needs_approval, p.toolName ?: "tool")
             } else {
@@ -160,7 +179,13 @@ class MonitorService : Service() {
             val title = s.title.ifBlank {
                 s.project.ifBlank { getString(R.string.notification_session_fallback) }
             }
-            if (posted.containsKey(nid)) notificationManager.cancel(nid)
+            val content = "$title\u0000$text"
+            val ids = pend.map { it.id }
+            val seen = seenPendingIds.getOrPut(nid) { mutableSetOf() }
+            val needsAlert = ids.any { it !in seen }
+            if (postedContent[nid] == content && !needsAlert) continue
+            if (needsAlert && postedContent.containsKey(nid)) notificationManager.cancel(nid)
+            seen.addAll(ids)
             val open = Intent(this, MainActivity::class.java).putExtra("sessionId", s.id).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
@@ -182,16 +207,37 @@ class MonitorService : Service() {
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 .build()
             notificationManager.notify(nid, notif)
+            postedContent[nid] = content
         }
-        val stale = posted.keys.filter { it !in want.keys }
-        for (old in stale) notificationManager.cancel(old)
-        posted.clear()
-        posted.putAll(want)
+        val stale = postedContent.keys.filter { it !in wantIds }
+        for (old in stale) {
+            notificationManager.cancel(old)
+            postedContent.remove(old)
+            seenPendingIds.remove(old)
+        }
+    }
+
+    override fun onTimeout(startId: Int) {
+        handleTimeout()
+    }
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        handleTimeout()
+    }
+
+    private fun handleTimeout() {
+        _running.value = false
+        stopRepo(clearNotifications = true)
+        clearAllNotificationState()
+        notificationManager.cancel(ONGOING_ID)
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
     }
 
     override fun onDestroy() {
         _running.value = false
-        stopRepo()
+        stopRepo(clearNotifications = true)
+        clearAllNotificationState()
         scope.cancel()
         notificationManager.cancel(ONGOING_ID)
         stopForeground(STOP_FOREGROUND_REMOVE)

@@ -11,6 +11,17 @@ fun prettyPath(p: String): String {
     return if (p == home) "~" else "~" + p.removePrefix(home)
 }
 
+fun sessionPath(cwd: String?, project: String?): String =
+    prettyPath(cwd.orEmpty()).ifBlank { project.orEmpty() }
+
+/** Unique stable LazyColumn keys even when ids are blank or duplicated. */
+fun stableItemKeys(prefix: String, ids: List<String>): List<String> {
+    val counts = ids.groupingBy { it }.eachCount()
+    return ids.mapIndexed { index, id ->
+        if (id.isNotBlank() && counts[id] == 1) "$prefix:id:$id" else "$prefix:idx:$index"
+    }
+}
+
 private const val SummaryLimit = 70
 
 private fun preview(s: String, limit: Int = SummaryLimit): String {
@@ -28,13 +39,6 @@ fun activitySummary(a: Activity): String {
         "result" -> (if (a.error) "Error · " else "Result · ") + preview(flat)
         else -> preview(flat)
     }
-}
-
-// Exclusive end index of the activity items that belong to the user prompt at userIndex.
-fun groupEnd(activity: List<Activity>, userIndex: Int): Int {
-    var i = userIndex + 1
-    while (i < activity.size && activity[i].kind != "user") i++
-    return i
 }
 
 fun activityLabel(a: Activity): String = when (a.kind) {
@@ -63,15 +67,44 @@ fun promptGroups(activity: List<Activity>): List<PromptGroup> {
 }
 
 /**
- * Stable per-item identities for expansion state. Keys survive list truncation/reordering as long as
- * the item content is unchanged; duplicate identical items get an occurrence ordinal.
+ * Stable per-item identities for expansion state. Keys depend only on transcript anchor metadata
+ * (timestamp, kind, tool) plus a per-anchor ordinal, never on streaming text content, so growing
+ * text keeps its key and duplicate blocks stay distinct.
  */
 fun activityKeys(activity: List<Activity>): List<String> {
     val seen = HashMap<String, Int>()
     return activity.map { a ->
-        val base = "${a.at}|${a.kind}|${a.tool.orEmpty()}|${a.text.length}|${a.text.hashCode()}"
+        val tool = a.tool.orEmpty()
+        val base = "${a.at}|${a.kind}|${tool.length}:${tool.hashCode()}"
         val count = (seen[base] ?: 0) + 1
         seen[base] = count
         "$base#$count"
     }
+}
+
+const val PreviewTextLimit = 3000
+const val ExpandedTextLimit = 12000
+
+data class TextPreview(
+    val text: String,
+    val shownChars: Int,
+    val totalChars: Int,
+    val isTruncated: Boolean,
+    val canToggle: Boolean,
+)
+
+/** Bounded preview for expanded transcript/permission prose; keeps huge payloads out of text layout. */
+fun previewText(
+    full: String,
+    expanded: Boolean,
+    previewLimit: Int = PreviewTextLimit,
+    expandedLimit: Int = ExpandedTextLimit,
+): TextPreview {
+    val limit = if (expanded) expandedLimit else previewLimit
+    if (full.length <= limit) {
+        return TextPreview(full, full.length, full.length, isTruncated = false, canToggle = full.length > previewLimit)
+    }
+    var cut = limit
+    if (cut > 0 && full[cut - 1].isHighSurrogate()) cut -= 1
+    return TextPreview(full.substring(0, cut), cut, full.length, isTruncated = true, canToggle = full.length > previewLimit)
 }

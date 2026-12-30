@@ -24,9 +24,4 @@ class SseReader {
         }
         return null
     }
-
-    fun reset() {
-        event = null
-        data.setLength(0)
-    }
 }

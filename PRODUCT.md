@@ -34,9 +34,9 @@ A personal, self-hosted mobile control plane for Claude Code that works with thi
 Confirmed capabilities:
 - Live session list (status, elapsed, token totals, context fill, pending count) with SSE updates and foreground notifications.
 - Session detail: own prompts grouped with expandable thinking/tool/result steps (collapsed by default; "Expand all" per prompt), token and context stats, elapsed time, approve/deny permission cards, AskUserQuestion answer UI (single, multi-select, Other), pinned prompt bar with queue.
-- Hooks: `PermissionRequest`, `PreToolUse(AskUserQuestion)`, `Stop`; 5-minute answer window (terminal fallback for interactive sessions; explicit deny for phone-sent turns).
-- Phone prompts queued/run with `claude -p --resume` (+ stream-json), with a live Terminal tail window on the Mac; archive of older sessions.
-- Single minimalist UI theme ("Claude Pulse"); app package `com.henry.claudepulse`, version 1.1.0.
+- Hooks: `PermissionRequest`, `PreToolUse(AskUserQuestion)`, `Stop`; 280 s answer window (terminal fallback for interactive sessions; explicit deny for phone-sent turns); local-only, bearer-authenticated hook routes and a loopback/Tailscale/`*.ts.net` host allowlist on the hook client.
+- Phone prompts queued (cap 50 per session) and run with `claude -p --resume` (+ stream-json, never `bypassPermissions`), with a live Terminal tail window on the Mac; archive of older sessions; persisted queues survive restarts and pause spawning while agent discovery is stale.
+- Single minimalist UI theme ("Claude Pulse"); app package `com.henry.claudepulse`, version 1.2.0.
 
 Confirmed durable constraints:
 - Single-user, self-hosted on the Mac; no cloud relay or accounts; Android client connects only over Tailscale.
@@ -54,9 +54,9 @@ Open / not in scope (confirmed not planned now): multi-host (Linux/Windows) supp
 
 ## Evidence on Hand
 
-- Working Android app + Node server in `/Users/henry/Projects/claude-pulse` (README.md, docs/PROJECT-REPORT.md, docs/superpowers/specs + plans).
+- Working Android app + Node server in this repository (`README.md`, `docs/PROJECT-REPORT.md`, `docs/superpowers/specs + plans`).
 - Live-tested flows: permission allow/deny, AskUserQuestion answers, phone prompt resume, live stream-json turn log, notifications state.
-- 50 server tests (`node --test`), 18 Android unit tests; debug APK at `android/app/build/outputs/apk/debug/app-debug.apk`. No design mockups or marketing assets exist.
+- 100 server tests (`node --test`), 35 Android unit tests; debug APK at `android/app/build/outputs/apk/debug/app-debug.apk`. No design mockups or marketing assets exist.
 
 ## Product Principles
 
@@ -68,4 +68,4 @@ Open / not in scope (confirmed not planned now): multi-host (Linux/Windows) supp
 
 ## Accessibility & Inclusion
 
-No specific standard or user need has been established. Known practical constraint: phone use happens with one hand while away from the desk; respects system status-bar insets and dark theme. Open decision: reduce-motion option for aurora/pulse animations has been suggested but not implemented.
+No specific standard or user need has been established. Practical constraints: phone use happens with one hand while away from the desk; respects system status-bar and navigation insets and the dark theme; 48dp minimum touch targets; wraps button/text-action labels and stacks stats at large font scales; collapses the prompt bar helper line and queue depth in short/IME layouts; honours Android's Remove animations setting (animator duration scale 0) with static or short-fade fallbacks while keeping state and colour feedback.

@@ -1,5 +1,7 @@
 # Claude Pulse — Project Handoff Report
 
+> Historical pre-Liquid-Glass handoff report (2026-12-25), kept for context. It describes earlier themes and architecture; see `README.md`, `DESIGN.md` and `PRODUCT.md` for current behavior.
+
 Date: 2026-12-25
 Repo: `/Users/dev/Projects/claude-pulse` (local git repo on branch `main`, no remote configured)
 Last commit: `9aa6442 feat: Claude Pulse rename + icon, Singapore MRT theme, cubicle theme, theme picker, among-us overscroll fix, README`

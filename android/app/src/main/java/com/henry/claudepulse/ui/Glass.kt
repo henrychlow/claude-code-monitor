@@ -7,12 +7,8 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -26,23 +22,34 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,9 +64,13 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -67,13 +78,15 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -90,7 +103,7 @@ val GlassAccent2 = Color(0xFFB69CFF)
 val GlassTeal = Color(0xFF6EE7D8)
 val GlassDanger = Color(0xFFFF9C9C)
 val GlassText = Color(0xFFF1F4FA)
-val GlassMuted = Color(0xFF9AA6BD)
+val GlassMuted = Color(0xFFA8B4C9)
 val GlassOnAccent = Color(0xFF08101F)
 val GlassOnDanger = Color(0xFF1A0808)
 val GlassWarm = Color(0xFFFFD98A)
@@ -99,6 +112,7 @@ val GlassRim = Color(0x33FFFFFF)
 // Glass surface tokens
 val GlassDarkTop = Color(0xB8101726)
 val GlassDarkBottom = Color(0x8F101726)
+val GlassCardUnderlay = Color(0x75070A12)
 val GlassDivider = Color(0x24FFFFFF)
 val GlassScrimTop = Color(0xD9080C16)
 val GlassScrimMid = Color(0x59080C16)
@@ -107,27 +121,51 @@ val GlassSheetTintBottom = Color(0x660B101C)
 val GlassSheetLegacyTop = Color(0x8C0B101C)
 val GlassSheetLegacyBottom = Color(0xA80B101C)
 
-// Aurora light-field tokens (large soft radial blobs over Midnight Ink)
-private val AuroraBlue = Color(0x665B7CFF)
-private val AuroraViolet = Color(0x548E6BFF)
-private val AuroraMint = Color(0x4A2DD4BF)
-private val AuroraSky = Color(0x3D7FB3FF)
-private val AuroraMagenta = Color(0x33C06BFF)
-private val AuroraWarm = Color(0x26FFD98A)
+// Aurora light-field tokens (quiet radial blobs over Midnight Ink; kept below bright text on glass)
+private val AuroraBlue = Color(0x335B7CFF)
+private val AuroraViolet = Color(0x2A8E6BFF)
+private val AuroraMint = Color(0x252DD4BF)
+private val AuroraSky = Color(0x1F7FB3FF)
+private val AuroraMagenta = Color(0x1AC06BFF)
+private val AuroraWarm = Color(0x13FFD98A)
 private val AuroraShadeTop = Color(0x33000000)
 private val AuroraShadeBottom = Color(0x66000000)
+
+// Cached 1px-unit radial shaders scaled in the draw phase (no per-frame Brush allocations).
+private val AuroraBrushBlue = Brush.radialGradient(listOf(AuroraBlue, Color.Transparent), center = Offset.Zero, radius = 1f)
+private val AuroraBrushViolet = Brush.radialGradient(listOf(AuroraViolet, Color.Transparent), center = Offset.Zero, radius = 1f)
+private val AuroraBrushMint = Brush.radialGradient(listOf(AuroraMint, Color.Transparent), center = Offset.Zero, radius = 1f)
+private val AuroraBrushSky = Brush.radialGradient(listOf(AuroraSky, Color.Transparent), center = Offset.Zero, radius = 1f)
+private val AuroraBrushMagenta = Brush.radialGradient(listOf(AuroraMagenta, Color.Transparent), center = Offset.Zero, radius = 1f)
+private val AuroraBrushWarm = Brush.radialGradient(listOf(AuroraWarm, Color.Transparent), center = Offset.Zero, radius = 1f)
+private val AuroraVignette = Brush.verticalGradient(0f to AuroraShadeTop, 0.5f to Color.Transparent, 1f to AuroraShadeBottom)
 
 // Layout grid: line 1 = screen gutter, line 2 = card content line (gutter + card padding), line 3 = trailing gutter
 val Gutter = 20.dp
 val CardPad = 16.dp
 val ItemGap = 12.dp
+val RowGap = 8.dp
+val TightGap = 4.dp
 val ContentMaxWidth = 720.dp
+val SheetMaxWidth = 720.dp
 val SheetCorner = 36.dp
+val RadiusSm = 10.dp
+val RadiusMd = 12.dp
+val RadiusLg = 16.dp
+val RadiusXl = 18.dp
+val RadiusXxl = 22.dp
+val HeaderHeight = 64.dp
+val PullNotchHeight = 48.dp
+val StatStackWidth = 268.dp
 
-fun sessionStatusLabel(status: String): String = when (status) {
-    "working" -> "Working"
-    "waiting" -> "Needs you"
-    else -> "Idle"
+fun sessionStatusLabel(status: String, waitingFor: String? = null): String {
+    val base = when (status) {
+        "working" -> "Working"
+        "waiting" -> "Needs you"
+        else -> "Idle"
+    }
+    val reason = waitingFor?.trim()?.takeIf { status == "waiting" && it.isNotEmpty() }
+    return if (reason != null) "$base · $reason" else base
 }
 
 fun sessionStatusColor(status: String): Color = when (status) {
@@ -139,14 +177,24 @@ fun sessionStatusColor(status: String): Color = when (status) {
 // Motion grammar: calm, decelerating arrivals; exits faster than entrances.
 val GlassEase = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 val GlassExitEase = CubicBezierEasing(0.4f, 0f, 1f, 1f)
+const val GlassInstantMs = 0
 const val GlassQuickMs = 140
 const val GlassStandardMs = 260
 const val GlassEnterMs = 400
 const val GlassExitMs = 180
-const val GlassStaggerStepMs = 40
-const val GlassStaggerMaxSteps = 5
+const val GlassStaggerStepMs = 28
+const val GlassStaggerMaxMs = 220
 
-val GlassTabularNums = TextStyle(fontFeatureSettings = "tnum")
+fun staggerDelayMs(index: Int): Int = minOf(index.coerceAtLeast(0) * GlassStaggerStepMs, GlassStaggerMaxMs)
+
+val GlassCardPressSpring = spring<Float>(dampingRatio = 0.55f, stiffness = 620f)
+val GlassButtonPressSpring = spring<Float>(dampingRatio = 0.45f, stiffness = 750f)
+val GlassTextPressSpring = spring<Float>(dampingRatio = 0.5f, stiffness = 700f)
+val GlassSheetSpring = spring<Float>(dampingRatio = 0.86f, stiffness = 380f)
+val GlassRevealSpring = spring<Float>(dampingRatio = 0.8f, stiffness = 380f)
+val GlassRevealSizeSpring = spring<IntSize>(dampingRatio = 0.8f, stiffness = 380f)
+val GlassLayoutSizeSpring = spring<IntSize>(dampingRatio = 0.85f, stiffness = 380f)
+val GlassProgressSpring = spring<Float>(dampingRatio = 0.78f, stiffness = 110f)
 
 private fun readReducedMotion(context: Context): Boolean =
     try {
@@ -155,9 +203,11 @@ private fun readReducedMotion(context: Context): Boolean =
         false
     }
 
-/** True when the system "Remove animations" / animator scale 0 setting is on; updates live. */
+internal val LocalReducedMotion = staticCompositionLocalOf { false }
+
+/** System "Remove animations" (animator scale 0), observed once at the app root. */
 @Composable
-fun rememberReducedMotion(): Boolean {
+internal fun rememberSystemReducedMotion(): Boolean {
     val context = LocalContext.current
     val state = remember(context) { mutableStateOf(readReducedMotion(context)) }
     DisposableEffect(context) {
@@ -180,6 +230,40 @@ fun rememberReducedMotion(): Boolean {
     return state.value
 }
 
+/** True when the system "Remove animations" setting is on. Provided once by the root; updates live. */
+@Composable
+fun rememberReducedMotion(): Boolean = LocalReducedMotion.current
+
+/**
+ * 0..1 looping fraction driven by the frame clock but read only in draw/layer phase.
+ * Updates are throttled (default 20fps) and no infinite transition is created/restarted per flip.
+ */
+@Composable
+internal fun rememberLoopFraction(
+    active: Boolean,
+    durationMillis: Int,
+    frameIntervalMillis: Long = 50L,
+): State<Float> {
+    val state = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(active, durationMillis, frameIntervalMillis) {
+        if (!active) return@LaunchedEffect
+        val intervalNanos = frameIntervalMillis * 1_000_000L
+        var startNanos = -1L
+        var startFraction = state.floatValue
+        var lastUpdate = 0L
+        while (true) {
+            val now = withFrameNanos { it }
+            if (startNanos < 0L) startNanos = now
+            if (lastUpdate == 0L || now - lastUpdate >= intervalNanos) {
+                lastUpdate = now
+                val elapsed = ((now - startNanos) / 1_000_000.0) / durationMillis
+                state.floatValue = ((startFraction + elapsed) % 1.0).toFloat()
+            }
+        }
+    }
+    return state
+}
+
 /** One-line, bounded error copy for UI surfaces. */
 fun Throwable.shortMessage(fallback: String = "Something went wrong"): String {
     val first = message?.trim()?.lineSequence()?.firstOrNull { it.isNotBlank() }?.trim().orEmpty()
@@ -192,6 +276,80 @@ fun Throwable.shortMessage(fallback: String = "Something went wrong"): String {
 fun HeaderScrim(modifier: Modifier = Modifier) {
     val brush = remember { Brush.verticalGradient(0f to GlassScrimTop, 0.55f to GlassScrimMid, 1f to Color.Transparent) }
     Canvas(modifier) { drawRect(brush) }
+}
+
+/** Header rows grow with large font scales so two-line headers never clip. */
+@Composable
+internal fun adaptiveHeaderHeight(base: Dp): Dp {
+    val fontScale = LocalDensity.current.fontScale
+    return base * maxOf(1f, fontScale / 1.5f)
+}
+
+/** Shared screen scaffold: content scrolls under the fixed-height header scrim and fades beneath it. */
+@Composable
+fun GlassScreenScaffold(
+    header: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    headerHeight: Dp = HeaderHeight,
+    bottomBar: @Composable () -> Unit = {},
+    snackbarHost: @Composable () -> Unit = {},
+    content: @Composable (PaddingValues) -> Unit,
+) {
+    val effectiveHeaderHeight = adaptiveHeaderHeight(headerHeight)
+    Scaffold(
+        modifier = modifier,
+        containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        bottomBar = bottomBar,
+        snackbarHost = snackbarHost,
+    ) { pad ->
+        Box(Modifier.fillMaxSize().padding(bottom = pad.calculateBottomPadding())) {
+            content(PaddingValues(top = effectiveHeaderHeight))
+            Box(Modifier.fillMaxWidth().height(effectiveHeaderHeight + RowGap).align(Alignment.TopCenter)) {
+                HeaderScrim(Modifier.matchParentSize())
+                // Keep clicks on the scrolled-under strip from reaching list rows behind the header.
+                Box(
+                    Modifier.matchParentSize().pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                awaitPointerEvent().changes.forEach { it.consume() }
+                            }
+                        }
+                    },
+                )
+                Box(
+                    Modifier.fillMaxWidth().height(effectiveHeaderHeight),
+                    contentAlignment = Alignment.Center,
+                ) { header() }
+            }
+        }
+    }
+}
+
+@Composable
+fun GlassHeaderRow(content: @Composable RowScope.() -> Unit) {
+    Box(
+        Modifier.fillMaxWidth().defaultMinSize(minHeight = HeaderHeight),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            Modifier.widthIn(max = ContentMaxWidth).fillMaxWidth().padding(horizontal = Gutter),
+            verticalAlignment = Alignment.CenterVertically,
+            content = content,
+        )
+    }
+}
+
+@Composable
+fun GlassHeaderTitle(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        modifier = modifier.semantics { heading() },
+        style = MaterialTheme.typography.headlineSmall,
+        color = GlassText,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 /**
@@ -242,67 +400,69 @@ fun Modifier.edgeRefraction(strength: Float = 0.04f): Modifier {
     }
 }
 
-/** Slow drifting aurora light behind every screen. Static when animations are off or disabled. */
+private fun Shape.outlinePath(size: Size, layoutDirection: LayoutDirection, density: Density): Path =
+    Path().apply {
+        when (val outline = createOutline(size, layoutDirection, density)) {
+            is Outline.Rounded -> addRoundRect(outline.roundRect)
+            is Outline.Generic -> addPath(outline.path)
+            is Outline.Rectangle -> addRect(outline.rect)
+            else -> addRect(Rect(0f, 0f, size.width, size.height))
+        }
+    }
+
+private fun DrawScope.drawAuroraBlob(cx: Float, cy: Float, r: Float, brush: Brush) {
+    val canvas = drawContext.canvas
+    canvas.save()
+    canvas.translate(cx, cy)
+    canvas.scale(r, r)
+    drawCircle(brush, radius = 1f, center = Offset.Zero)
+    canvas.restore()
+}
+
+/** Slow drifting aurora light behind every screen. State is read in draw phase only and throttled (~15fps). */
 @Composable
 fun AuroraBackground(modifier: Modifier = Modifier, animated: Boolean = true) {
     val reduced = rememberReducedMotion()
     val inspection = LocalInspectionMode.current
     val animate = animated && !reduced && !inspection
-    val t = if (animate) {
-        val trans = rememberInfiniteTransition(label = "aurora")
-        val v by trans.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(20_000, easing = LinearEasing), RepeatMode.Restart),
-            label = "auroraT",
-        )
-        v
-    } else {
-        0f
-    }
+    val progress = rememberLoopFraction(active = animate, durationMillis = 20_000, frameIntervalMillis = 66)
     Canvas(modifier) {
         drawRect(GlassBg)
         val w = size.width
         val h = size.height
-        fun blob(cx: Float, cy: Float, r: Float, c: Color) {
-            val center = Offset(cx, cy)
-            drawCircle(Brush.radialGradient(listOf(c, Color.Transparent), center = center, radius = r), radius = r, center = center)
-        }
-        val a = t * 2f * PI.toFloat()
+        val a = progress.value * 2f * PI.toFloat()
         // low-frequency ambient light field: large soft blobs give glass surfaces tonal variation to refract
-        blob(w * (0.22f + 0.12f * sin(a)), h * (0.18f + 0.06f * cos(a)), w * 0.80f, AuroraBlue)
-        blob(w * (0.86f + 0.10f * cos(a + 1.3f)), h * (0.36f + 0.08f * sin(a + 0.7f)), w * 0.68f, AuroraViolet)
-        blob(w * (0.40f + 0.10f * sin(a + 2.1f)), h * (0.86f + 0.06f * cos(a + 1.8f)), w * 0.72f, AuroraMint)
-        blob(w * (0.76f + 0.08f * sin(a + 2.9f)), h * (0.74f + 0.05f * cos(a + 0.4f)), w * 0.58f, AuroraSky)
-        blob(w * (0.10f + 0.06f * cos(a + 1.9f)), h * (0.62f + 0.05f * sin(a + 2.6f)), w * 0.52f, AuroraMagenta)
-        blob(w * (0.55f + 0.12f * sin(a + 0.9f)), h * (0.06f + 0.03f * cos(a + 1.1f)), w * 0.46f, AuroraWarm)
-        drawRect(Brush.verticalGradient(0f to AuroraShadeTop, 0.5f to Color.Transparent, 1f to AuroraShadeBottom))
+        drawAuroraBlob(w * (0.22f + 0.12f * sin(a)), h * (0.18f + 0.06f * cos(a)), w * 0.80f, AuroraBrushBlue)
+        drawAuroraBlob(w * (0.86f + 0.10f * cos(a + 1.3f)), h * (0.36f + 0.08f * sin(a + 0.7f)), w * 0.68f, AuroraBrushViolet)
+        drawAuroraBlob(w * (0.40f + 0.10f * sin(a + 2.1f)), h * (0.86f + 0.06f * cos(a + 1.8f)), w * 0.72f, AuroraBrushMint)
+        drawAuroraBlob(w * (0.76f + 0.08f * sin(a + 2.9f)), h * (0.74f + 0.05f * cos(a + 0.4f)), w * 0.58f, AuroraBrushSky)
+        drawAuroraBlob(w * (0.10f + 0.06f * cos(a + 1.9f)), h * (0.62f + 0.05f * sin(a + 2.6f)), w * 0.52f, AuroraBrushMagenta)
+        drawAuroraBlob(w * (0.55f + 0.12f * sin(a + 0.9f)), h * (0.06f + 0.03f * cos(a + 1.1f)), w * 0.46f, AuroraBrushWarm)
+        drawRect(AuroraVignette)
     }
 }
 
 @Composable
 fun PulsingDot(color: Color, pulse: Boolean, size: Int = 7, animated: Boolean = true) {
     val reduced = rememberReducedMotion()
-    val alpha = if (pulse && animated && !reduced) {
-        val trans = rememberInfiniteTransition(label = "dot")
-        val a by trans.animateFloat(
-            initialValue = 0.35f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(1200), RepeatMode.Reverse),
-            label = "pulse",
-        )
-        a
-    } else {
-        1f
+    val active = pulse && animated && !reduced
+    val progress = rememberLoopFraction(active = active, durationMillis = 2400, frameIntervalMillis = 50)
+    Canvas(Modifier.size(size.dp)) {
+        val alpha = if (active) {
+            val tri = 1f - kotlin.math.abs(2f * progress.value - 1f)
+            0.35f + 0.65f * tri
+        } else {
+            1f
+        }
+        drawCircle(color.copy(alpha = alpha), radius = this.size.minDimension / 2f)
     }
-    Box(Modifier.size(size.dp).background(color.copy(alpha = alpha), CircleShape))
 }
 
 /** Frosted translucent panel with a clipped specular rim; optional press/click with spring scale + focus ring. */
 @Composable
 fun GlassSurface(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(22.dp),
+    shape: Shape = RoundedCornerShape(RadiusXxl),
     strong: Boolean = false,
     dark: Boolean = false,
     bright: Boolean = false,
@@ -315,41 +475,33 @@ fun GlassSurface(
     val src = remember { MutableInteractionSource() }
     val pressedState = src.collectIsPressedAsState()
     val focusedState = src.collectIsFocusedAsState()
-    val scale by animateFloatAsState(
+    val scaleState = animateFloatAsState(
         targetValue = if (onClick != null && pressedState.value && !reduced) 0.975f else 1f,
-        animationSpec = spring(dampingRatio = 0.55f, stiffness = 620f),
+        animationSpec = GlassCardPressSpring,
         label = "glassScale",
     )
+    // clickable already merges descendant text; do not wrap in another merge node.
     val interaction = if (onClick != null) {
-        Modifier
-            .clickable(
-                interactionSource = src,
-                indication = null,
-                role = Role.Button,
-                onClickLabel = onClickLabel,
-                onClick = onClick,
-            )
-            .semantics(mergeDescendants = true) {}
+        Modifier.clickable(
+            interactionSource = src,
+            indication = null,
+            role = Role.Button,
+            onClickLabel = onClickLabel,
+            onClick = onClick,
+        )
     } else {
         Modifier
     }
     Box(
         modifier
             .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+                val s = scaleState.value
+                scaleX = s
+                scaleY = s
             }
             .clip(shape)
             .drawWithCache {
-                val outline = shape.createOutline(size, layoutDirection, this)
-                val shapePath = Path().apply {
-                    when (outline) {
-                        is Outline.Rounded -> addRoundRect(outline.roundRect)
-                        is Outline.Generic -> addPath(outline.path)
-                        is Outline.Rectangle -> addRect(outline.rect)
-                        else -> addRect(Rect(0f, 0f, size.width, size.height))
-                    }
-                }
+                val shapePath = shape.outlinePath(size, layoutDirection, this)
                 val fillBrush = when {
                     dark -> Brush.verticalGradient(listOf(GlassDarkTop, GlassDarkBottom), startY = 0f, endY = size.height)
                     bright -> Brush.verticalGradient(
@@ -387,31 +539,49 @@ fun GlassSurface(
                     listOf(Color.Transparent, Color.White.copy(alpha = if (bright) 0.55f else 0.40f), Color.Transparent),
                     startX = 0f, endX = size.width,
                 )
-                val borderWidth = 0.9.dp.toPx()
+                val borderWidth = 1.dp.toPx()
                 val hairline = 1.dp.toPx()
+                val borderStroke = Stroke(borderWidth)
+                val focusWidth = 2.5.dp.toPx()
+                val focusStroke = Stroke(focusWidth)
+                val rimPath = shape.outlinePath(
+                    Size((size.width - borderWidth).coerceAtLeast(0f), (size.height - borderWidth).coerceAtLeast(0f)),
+                    layoutDirection,
+                    this,
+                )
+                val focusPath = shape.outlinePath(
+                    Size((size.width - focusWidth).coerceAtLeast(0f), (size.height - focusWidth).coerceAtLeast(0f)),
+                    layoutDirection,
+                    this,
+                )
+                val rimInset = borderWidth / 2f
+                val focusInset = focusWidth / 2f
+                val darkHighlight = Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.10f), Color.Transparent),
+                    startY = 0f, endY = 28.dp.toPx(),
+                )
+                val pressedWash = Color.White.copy(alpha = 0.05f)
                 onDrawBehind {
                     // Read interaction state in the draw phase so wash/focus redraw reliably.
                     val pressed = pressedState.value
                     val focused = focusedState.value
+                    drawPath(shapePath, GlassCardUnderlay)
                     drawPath(shapePath, fillBrush)
                     if (dark) {
                         // extra inner top highlight on dark translucent surfaces
-                        drawRect(
-                            Brush.verticalGradient(
-                                listOf(Color.White.copy(alpha = 0.10f), Color.Transparent),
-                                startY = 0f, endY = 28.dp.toPx(),
-                            ),
-                            topLeft = Offset(0f, 0f), size = Size(size.width, 28.dp.toPx()),
-                        )
+                        drawRect(darkHighlight, topLeft = Offset(0f, 0f), size = Size(size.width, 28.dp.toPx()))
                     }
-                    if (onClick != null && pressed) {
-                        drawPath(shapePath, Color.White.copy(alpha = 0.05f))
+                    if (onClick != null && pressed) drawPath(shapePath, pressedWash)
+                    // Inset strokes keep the full rim/focus ring visible inside the shape clip.
+                    translate(rimInset, rimInset) {
+                        drawPath(rimPath, borderBrush, style = borderStroke)
                     }
-                    drawPath(shapePath, borderBrush, style = Stroke(borderWidth))
                     // clipped specular edge highlight along the top (no thick full frame)
                     drawRect(specular, topLeft = Offset(0f, 0f), size = Size(size.width, hairline))
                     if (onClick != null && focused) {
-                        drawPath(shapePath, GlassAccent, style = Stroke(2.5.dp.toPx()))
+                        translate(focusInset, focusInset) {
+                            drawPath(focusPath, GlassAccent, style = focusStroke)
+                        }
                     }
                 }
             }
@@ -431,15 +601,15 @@ fun GlassButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     style: GlassButtonStyle = GlassButtonStyle.Primary,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+    contentPadding: PaddingValues = PaddingValues(horizontal = 18.dp, vertical = ItemGap),
 ) {
     val reduced = rememberReducedMotion()
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
     val focused by src.collectIsFocusedAsState()
-    val scale by animateFloatAsState(
+    val scaleState = animateFloatAsState(
         targetValue = if (pressed && enabled && !reduced) 0.94f else 1f,
-        animationSpec = spring(dampingRatio = 0.45f, stiffness = 750f),
+        animationSpec = GlassButtonPressSpring,
         label = "btnPress",
     )
     val glow by animateFloatAsState(
@@ -447,7 +617,7 @@ fun GlassButton(
         animationSpec = tween(GlassQuickMs, easing = GlassEase),
         label = "btnGlow",
     )
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(RadiusXl)
     val bg: Brush = when {
         !enabled -> Brush.verticalGradient(
             listOf(Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.025f)),
@@ -461,7 +631,7 @@ fun GlassButton(
         )
     }
     val fg = when {
-        !enabled -> GlassMuted.copy(alpha = 0.55f)
+        !enabled -> GlassMuted.copy(alpha = 0.5f)
         style == GlassButtonStyle.Primary -> GlassOnAccent
         style == GlassButtonStyle.Secondary -> GlassText.copy(alpha = 0.95f)
         else -> GlassDanger
@@ -477,14 +647,15 @@ fun GlassButton(
         modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+                val s = scaleState.value
+                scaleX = s
+                scaleY = s
             }
+            .then(if (focused && enabled) Modifier.border(2.dp, focusColor, shape) else Modifier)
+            .border(1.dp, Brush.linearGradient(listOf(rimColor, Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.20f))), shape)
             .clip(shape)
             .background(bg, shape)
-            .border(1.dp, Brush.linearGradient(listOf(rimColor, Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.20f))), shape)
             .then(if (style == GlassButtonStyle.Primary && enabled) Modifier.background(Color.White.copy(alpha = 0.10f * glow), shape) else Modifier)
-            .then(if (focused && enabled) Modifier.border(2.dp, focusColor, shape) else Modifier)
             .then(
                 if (enabled) {
                     Modifier.clickable(
@@ -507,10 +678,7 @@ fun GlassButton(
         Text(
             text,
             color = fg,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.labelLarge,
             textAlign = TextAlign.Center,
         )
     }
@@ -526,17 +694,19 @@ fun GlassTextButton(
     fontSize: TextUnit = 12.sp,
     enabled: Boolean = true,
     contentDescription: String? = null,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 10.dp, vertical = RowGap),
+    alignStart: Boolean = false,
 ) {
     val reduced = rememberReducedMotion()
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
     val focused by src.collectIsFocusedAsState()
-    val scale by animateFloatAsState(
+    val scaleState = animateFloatAsState(
         targetValue = if (pressed && enabled && !reduced) 0.93f else 1f,
-        animationSpec = spring(dampingRatio = 0.5f, stiffness = 700f),
+        animationSpec = GlassTextPressSpring,
         label = "textPress",
     )
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(RadiusSm)
     val descModifier = if (contentDescription != null) {
         Modifier.semantics { this.contentDescription = contentDescription }
     } else {
@@ -546,12 +716,13 @@ fun GlassTextButton(
         modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+                val s = scaleState.value
+                scaleX = s
+                scaleY = s
             }
+            .then(if (focused && enabled) Modifier.border(2.dp, GlassAccent, shape) else Modifier)
             .clip(shape)
             .then(if (pressed && enabled) Modifier.background(Color.White.copy(alpha = 0.08f), shape) else Modifier)
-            .then(if (focused && enabled) Modifier.border(2.dp, GlassAccent, shape) else Modifier)
             .then(
                 if (enabled) {
                     Modifier.clickable(
@@ -569,18 +740,73 @@ fun GlassTextButton(
                 },
             )
             .then(descModifier)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center,
+            .padding(contentPadding),
+        contentAlignment = if (alignStart) Alignment.CenterStart else Alignment.Center,
     ) {
         Text(
             text,
-            color = color.copy(alpha = if (enabled) color.alpha else 0.4f),
-            fontSize = fontSize,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
+            color = color.copy(alpha = if (enabled) color.alpha else color.alpha * 0.5f),
+            style = MaterialTheme.typography.labelLarge.copy(fontSize = fontSize),
+            textAlign = if (alignStart) TextAlign.Start else TextAlign.Center,
             modifier = if (contentDescription != null) Modifier.clearAndSetSemantics {} else Modifier,
+        )
+    }
+}
+
+/** Glyph-free icon action with the same 48dp target, press spring and focus ring as text actions. */
+@Composable
+fun GlassIconButton(
+    icon: Painter,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tint: Color = GlassMuted,
+    enabled: Boolean = true,
+) {
+    val reduced = rememberReducedMotion()
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val focused by src.collectIsFocusedAsState()
+    val scaleState = animateFloatAsState(
+        targetValue = if (pressed && enabled && !reduced) 0.93f else 1f,
+        animationSpec = GlassTextPressSpring,
+        label = "iconPress",
+    )
+    val shape = RoundedCornerShape(RadiusSm)
+    Box(
+        modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .graphicsLayer {
+                val s = scaleState.value
+                scaleX = s
+                scaleY = s
+            }
+            .then(if (focused && enabled) Modifier.border(2.dp, GlassAccent, shape) else Modifier)
+            .clip(shape)
+            .then(if (pressed && enabled) Modifier.background(Color.White.copy(alpha = 0.08f), shape) else Modifier)
+            .then(
+                if (enabled) {
+                    Modifier.clickable(
+                        interactionSource = src,
+                        indication = null,
+                        role = Role.Button,
+                        onClickLabel = null,
+                        onClick = onClick,
+                    )
+                } else {
+                    Modifier.semantics(mergeDescendants = true) {
+                        role = Role.Button
+                        disabled()
+                    }
+                },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon,
+            contentDescription = contentDescription,
+            tint = tint.copy(alpha = if (enabled) tint.alpha else tint.alpha * 0.5f),
+            modifier = Modifier.size(18.dp),
         )
     }
 }
@@ -598,7 +824,7 @@ fun GlassStateView(
     onAction: (() -> Unit)? = null,
 ) {
     GlassSurface(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(RadiusXxl),
         contentPadding = PaddingValues(CardPad),
         modifier = modifier,
     ) {
@@ -607,11 +833,21 @@ fun GlassStateView(
                 PulsingDot(dotColor, pulse = animateDot, size = 10, animated = animateDot)
                 Spacer(Modifier.height(14.dp))
             }
-            Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = GlassText, textAlign = TextAlign.Center)
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium,
+                color = GlassText,
+                textAlign = TextAlign.Center,
+            )
             Spacer(Modifier.height(6.dp))
-            Text(body, fontSize = 13.sp, color = GlassMuted, textAlign = TextAlign.Center, lineHeight = 19.sp)
+            Text(
+                body,
+                style = MaterialTheme.typography.bodyLarge,
+                color = GlassMuted,
+                textAlign = TextAlign.Center,
+            )
             if (actionLabel != null && onAction != null) {
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(CardPad))
                 GlassButton(actionLabel, onAction, style = actionStyle)
             }
         }
@@ -625,7 +861,7 @@ fun glassFieldColors(): TextFieldColors {
     return OutlinedTextFieldDefaults.colors(
         focusedTextColor = GlassText,
         unfocusedTextColor = GlassText,
-        disabledTextColor = GlassMuted.copy(alpha = 0.6f),
+        disabledTextColor = GlassMuted,
         errorTextColor = GlassText,
         focusedBorderColor = GlassAccent.copy(alpha = 0.9f),
         unfocusedBorderColor = Color.White.copy(alpha = 0.16f),
@@ -633,7 +869,7 @@ fun glassFieldColors(): TextFieldColors {
         errorBorderColor = cs.error,
         focusedLabelColor = GlassMuted,
         unfocusedLabelColor = GlassMuted,
-        disabledLabelColor = GlassMuted.copy(alpha = 0.5f),
+        disabledLabelColor = GlassMuted.copy(alpha = 0.95f),
         errorLabelColor = cs.error,
         cursorColor = GlassAccent,
         errorCursorColor = cs.error,
@@ -643,12 +879,12 @@ fun glassFieldColors(): TextFieldColors {
         errorContainerColor = Color.White.copy(alpha = 0.055f),
         focusedPlaceholderColor = GlassMuted,
         unfocusedPlaceholderColor = GlassMuted,
-        disabledPlaceholderColor = GlassMuted.copy(alpha = 0.5f),
+        disabledPlaceholderColor = GlassMuted.copy(alpha = 0.95f),
         errorPlaceholderColor = GlassMuted,
     )
 }
 
-/** Animated gradient bar with a slow moving specular sheen (slider-like). */
+/** Animated gradient bar with a slow moving specular sheen. All animation reads happen in draw phase. */
 @Composable
 fun LiquidProgress(
     fraction: Float,
@@ -658,53 +894,51 @@ fun LiquidProgress(
 ) {
     val reduced = rememberReducedMotion()
     val target = fraction.coerceIn(0f, 1f)
-    val f = if (reduced || !animated) {
-        target
-    } else {
-        val animatedF by animateFloatAsState(
-            targetValue = target,
-            animationSpec = spring(dampingRatio = 0.78f, stiffness = 110f),
-            label = "liquidProgress",
-        )
-        animatedF
-    }
-    val showSheen = !reduced && animated && f > 0.002f
-    val sh = if (showSheen) {
-        val trans = rememberInfiniteTransition(label = "sheen")
-        val v by trans.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(2800, easing = LinearEasing), RepeatMode.Restart),
-            label = "sheenT",
-        )
-        v
-    } else {
-        0f
-    }
-    Canvas(modifier.fillMaxWidth().height(height)) {
-        val h = size.height
-        val r = CornerRadius(h / 2f, h / 2f)
-        drawRoundRect(Color.White.copy(alpha = 0.10f), size = size, cornerRadius = r)
-        if (f > 0.002f) {
-            val w = size.width * f
-            drawRoundRect(
-                brush = Brush.horizontalGradient(listOf(GlassAccent, GlassAccent2)),
-                size = Size(w, h),
-                cornerRadius = r,
+    val fractionState = animateFloatAsState(
+        targetValue = target,
+        animationSpec = if (reduced || !animated) snap() else GlassProgressSpring,
+        label = "liquidProgress",
+    )
+    val sheenActive = !reduced && animated && target > 0.002f
+    val sheenState = rememberLoopFraction(active = sheenActive, durationMillis = 2800, frameIntervalMillis = 50)
+    Box(
+        modifier.fillMaxWidth().height(height).drawWithCache {
+            val trackColor = Color.White.copy(alpha = 0.10f)
+            val fillBrush = Brush.horizontalGradient(
+                listOf(GlassAccent, GlassAccent2),
+                startX = 0f,
+                endX = size.width,
             )
-            if (!showSheen) return@Canvas
-            val sweepX = -size.width * 0.25f + sh * size.width * 1.5f
-            clipRect(0f, 0f, w, h) {
-                drawRect(
-                    brush = Brush.horizontalGradient(
-                        listOf(Color.Transparent, Color.White.copy(alpha = 0.55f), Color.Transparent),
-                        startX = sweepX - 36.dp.toPx(),
-                        endX = sweepX + 36.dp.toPx(),
-                    ),
-                    topLeft = Offset(0f, 0f),
-                    size = Size(w, h),
-                )
+            val sweepHalf = 36.dp.toPx()
+            val sweepBrush = Brush.horizontalGradient(
+                listOf(Color.Transparent, Color.White.copy(alpha = 0.55f), Color.Transparent),
+                startX = -sweepHalf,
+                endX = sweepHalf,
+            )
+            onDrawBehind {
+                val f = if (reduced || !animated) target else fractionState.value
+                val h = size.height
+                val r = CornerRadius(h / 2f, h / 2f)
+                drawRoundRect(trackColor, size = size, cornerRadius = r)
+                if (f > 0.002f) {
+                    val w = size.width * f
+                    drawRoundRect(brush = fillBrush, size = Size(w, h), cornerRadius = r)
+                    if (sheenActive) {
+                        val sweepX = -size.width * 0.25f + sheenState.value * size.width * 1.5f
+                        clipRect(0f, 0f, w, h) {
+                            val canvas = drawContext.canvas
+                            canvas.save()
+                            canvas.translate(sweepX, 0f)
+                            drawRect(
+                                brush = sweepBrush,
+                                topLeft = Offset(-sweepHalf, 0f),
+                                size = Size(sweepHalf * 2f, h),
+                            )
+                            canvas.restore()
+                        }
+                    }
+                }
             }
-        }
-    }
+        },
+    )
 }

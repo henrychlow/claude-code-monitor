@@ -11,10 +11,8 @@
   </array>
   <key>EnvironmentVariables</key>
   <dict>
-    <key>CLAUDE_PULSE_HOST</key>
-    <string>__HOST__</string>
-    <key>CLAUDE_PULSE_PORT</key>
-    <string>8765</string>
+__HOST_ENV__    <key>CLAUDE_PULSE_PORT</key>
+    <string>__PORT__</string>
     <key>PATH</key>
     <string>__PATH__</string>
   </dict>
@@ -22,6 +20,8 @@
   <true/>
   <key>KeepAlive</key>
   <true/>
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
   <key>StandardOutPath</key>
   <string>__LOG__</string>
   <key>StandardErrorPath</key>

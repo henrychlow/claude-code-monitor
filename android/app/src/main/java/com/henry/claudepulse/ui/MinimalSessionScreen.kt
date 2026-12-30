@@ -5,7 +5,6 @@
 
 package com.henry.claudepulse.ui
 
-import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
@@ -14,8 +13,6 @@ import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.spring as springAnim
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -24,12 +21,14 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -42,7 +41,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -50,10 +49,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -62,15 +62,17 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -82,44 +84,58 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.henry.claudepulse.ActionViewModel
 import com.henry.claudepulse.Activity
 import com.henry.claudepulse.ApiException
 import com.henry.claudepulse.Option
 import com.henry.claudepulse.Pending
 import com.henry.claudepulse.QueuedPrompt
+import com.henry.claudepulse.R
 import com.henry.claudepulse.Repository
 import com.henry.claudepulse.Session
-import com.henry.claudepulse.buildAnswers
-import com.henry.claudepulse.canSubmit
+import com.henry.claudepulse.buildAnswersByIndex
+import com.henry.claudepulse.canSubmitByIndex
+import com.henry.claudepulse.decisionKey
+import com.henry.claudepulse.loadErrorText
 import com.henry.claudepulse.mergeSession
+import com.henry.claudepulse.queueErrorText
+import com.henry.claudepulse.sessionTitle
 import com.henry.claudepulse.visiblePending
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -129,68 +145,106 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 
-private const val ToolPreviewLimit = 3000
+private const val MaxSavedDraftChars = 8_000
 private val PrettyJson = Json { prettyPrint = true }
 private val StringSetSaver = Saver<Set<String>, ArrayList<String>>(
     save = { ArrayList(it) },
     restore = { it.toSet() },
 )
+// Large prompts are intentionally not written to saved instance state (TransactionTooLargeException guard).
+private val DraftSaver = Saver<String, String>(
+    save = { if (it.length <= MaxSavedDraftChars) it else null },
+    restore = { it },
+)
 
-private fun loadErrorText(e: Throwable): String = when {
-    e is ApiException && e.code == 401 -> "Token was rejected. Check Settings."
-    e is ApiException && e.code == 404 -> "Session not found."
-    else -> e.shortMessage("Couldn't load session.")
-}
+private data class QuestionDraft(
+    val picks: Map<Int, Set<Int>> = emptyMap(),
+    val other: Map<Int, String> = emptyMap(),
+)
 
-private fun decisionErrorText(e: Throwable): String = when {
-    e is ApiException && e.code == 401 -> "Token was rejected. Check Settings."
-    e is ApiException && e.code == 404 -> "This request expired or was already answered."
-    e is ApiException && e.code == 400 -> "The server rejected that answer."
-    else -> e.shortMessage("Couldn't send your answer.")
-}
-
-private fun promptErrorText(e: Throwable): String = when {
-    e is ApiException && e.code == 401 -> "Token was rejected. Check Settings."
-    e is ApiException && e.code == 404 -> "Session no longer exists."
-    e is ApiException && e.code == 409 -> "Session folder is unknown, so the prompt can't start."
-    e is ApiException && e.code == 413 -> "Prompt is too large."
-    else -> e.shortMessage("Couldn't send prompt.")
-}
-
-private fun queueErrorText(e: Throwable): String = when {
-    e is ApiException && e.code == 404 -> "That queued prompt was already sent or removed."
-    e is ApiException && e.code == 401 -> "Token was rejected."
-    else -> e.shortMessage("Couldn't remove queued prompt.")
-}
+private val QuestionDraftSaver = Saver<QuestionDraft, ArrayList<String>>(
+    save = { draft ->
+        val out = ArrayList<String>()
+        for ((qi, sel) in draft.picks) {
+            if (sel.isNotEmpty()) out.add("p:$qi:${sel.sorted().joinToString(",")}")
+        }
+        for ((qi, txt) in draft.other) {
+            if (txt.isNotEmpty()) out.add("o:$qi:$txt")
+        }
+        if (out.sumOf { it.length } > MaxSavedDraftChars) null else out
+    },
+    restore = { list ->
+        var picks = emptyMap<Int, Set<Int>>()
+        var other = emptyMap<Int, String>()
+        for (line in list) {
+            val parts = line.split(":", limit = 3)
+            if (parts.size < 3) continue
+            val qi = parts[1].toIntOrNull() ?: continue
+            when (parts[0]) {
+                "p" -> picks = picks + (qi to parts[2].split(",").mapNotNull { it.toIntOrNull() }.toSet())
+                "o" -> other = other + (qi to parts[2])
+            }
+        }
+        QuestionDraft(picks, other)
+    },
+)
 
 @Composable
 fun MinimalSessionScreen(
     sessionId: String,
     live: Session?,
     repo: Repository,
+    actions: ActionViewModel,
+    connection: String,
     onBack: () -> Unit,
     pull: Animatable<Float, AnimationVector1D>,
     maxPull: Float = Float.MAX_VALUE,
+    onBackWithVelocity: ((Float) -> Unit)? = null,
 ) {
     val reduced = rememberReducedMotion()
+    val sessionHeaderHeight = adaptiveHeaderHeight(PullNotchHeight + HeaderHeight)
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val clipboard = LocalClipboardManager.current
+    val focusManager = LocalFocusManager.current
+    val haptic = LocalHapticFeedback.current
+    val sheetFocusRequester = remember { FocusRequester() }
+    val listState = rememberLazyListState()
+    val liveConnection = connection == "live"
+    val decisionInFlight by actions.decisionInFlight.collectAsStateWithLifecycle()
+    val decisionErrors by actions.decisionErrors.collectAsStateWithLifecycle()
+    val resolvedActions by actions.resolvedActions.collectAsStateWithLifecycle()
+    val promptInFlight by actions.promptInFlight.collectAsStateWithLifecycle()
+    val promptOutcomes by actions.promptOutcomes.collectAsStateWithLifecycle()
+    val revisions by actions.revisions.collectAsStateWithLifecycle()
+    val sending = sessionId in promptInFlight
+    val revision = revisions[sessionId] ?: 0
+
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        runCatching { sheetFocusRequester.requestFocus() }
+    }
+    DisposableEffect(Unit) {
+        onDispose { focusManager.clearFocus() }
+    }
+
     var detail by remember(sessionId) { mutableStateOf<Session?>(null) }
     var loadError by remember(sessionId) { mutableStateOf<String?>(null) }
+    var refreshError by remember(sessionId) { mutableStateOf<String?>(null) }
+    var hasLoaded by remember(sessionId) { mutableStateOf(false) }
     var loadAttempt by rememberSaveable(sessionId) { mutableIntStateOf(0) }
     var refreshTick by rememberSaveable(sessionId) { mutableIntStateOf(0) }
-    var draft by rememberSaveable(sessionId) { mutableStateOf("") }
+    var draft by rememberSaveable(sessionId, stateSaver = DraftSaver) { mutableStateOf("") }
     var feedbackText by rememberSaveable(sessionId) { mutableStateOf("") }
     var feedbackError by rememberSaveable(sessionId) { mutableStateOf(false) }
-    var sending by remember(sessionId) { mutableStateOf(false) }
     var removingQueuedId by remember(sessionId) { mutableStateOf<String?>(null) }
     // Expansion state is keyed by stable activity content identities, not list indices.
     var openGroups by rememberSaveable(sessionId, stateSaver = StringSetSaver) { mutableStateOf(emptySet<String>()) }
     var collapsedItems by rememberSaveable(sessionId, stateSaver = StringSetSaver) { mutableStateOf(emptySet<String>()) }
-    // Optimistic hides so a successful REST action doesn't linger while SSE/detail lag behind.
-    var resolvedActionIds by rememberSaveable(sessionId, stateSaver = StringSetSaver) { mutableStateOf(emptySet<String>()) }
     var removedQueueIds by rememberSaveable(sessionId, stateSaver = StringSetSaver) { mutableStateOf(emptySet<String>()) }
+    // Kept composed briefly after collapse so row exit animations finish symmetrically.
+    var closingGroups by remember(sessionId) { mutableStateOf(emptySet<String>()) }
+    val closeSequences = remember(sessionId) { mutableMapOf<String, Int>() }
 
     fun toast(msg: String) {
         scope.launch {
@@ -202,26 +256,10 @@ fun MinimalSessionScreen(
     fun sendPrompt() {
         val text = draft.trim()
         if (text.isEmpty() || sending) return
-        sending = true
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         feedbackText = ""
         feedbackError = false
-        scope.launch {
-            try {
-                val queued = repo.prompt(sessionId, text)
-                if (draft.trim() == text) draft = ""
-                feedbackText = if (queued) "Queued for the next turn." else "Sent to Claude."
-                feedbackError = false
-                refreshTick += 1
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                // Draft stays in the field, so a failed send is never lost.
-                feedbackText = promptErrorText(e)
-                feedbackError = true
-            } finally {
-                sending = false
-            }
-        }
+        actions.sendPrompt(repo, sessionId, text)
     }
 
     fun removeQueued(qid: String) {
@@ -247,90 +285,173 @@ fun MinimalSessionScreen(
         }
     }
 
+    // Coalesce streaming updates: wait for a quiet 300ms before refetching the full detail.
     LaunchedEffect(
         sessionId,
         loadAttempt,
         refreshTick,
+        revision,
         live?.status,
+        live?.lastActivity,
         live?.pending,
         live?.queue,
-        live?.lastActivity,
         live?.activity?.size,
+        live?.startedAt,
+        live?.turnStartedAt,
     ) {
+        if (hasLoaded) delay(300)
         try {
             detail = repo.session(sessionId)
             loadError = null
+            refreshError = null
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            if (detail == null) loadError = loadErrorText(e)
+            val message = loadErrorText(e)
+            if (detail == null) loadError = message
+            refreshError = message
+        }
+        hasLoaded = true
+    }
+
+    val outcome = promptOutcomes[sessionId]
+    LaunchedEffect(outcome) {
+        if (outcome != null) {
+            if (outcome.error == null) {
+                if (draft.trim() == outcome.text) draft = ""
+                feedbackText = if (outcome.queued) "Queued for the next turn." else "Sent to Claude."
+                feedbackError = false
+            } else {
+                feedbackText = outcome.error ?: "Couldn't send prompt."
+                feedbackError = true
+            }
+            actions.consumePromptOutcome(sessionId)
         }
     }
 
     val s = mergeSession(detail, live, sessionId)
     val copyText: (String) -> Unit = { text -> clipboard.setText(AnnotatedString(text)) }
+    val density = LocalDensity.current
+    val dismissThresholdPx = with(density) { 72.dp.toPx() }
+    val dismissVelocityPx = with(density) { 220.dp.toPx() }
+    val latestDismissThreshold by rememberUpdatedState(dismissThresholdPx)
+    val latestDismissVelocity by rememberUpdatedState(dismissVelocityPx)
+    val latestMaxPull by rememberUpdatedState(maxPull)
+    val latestReduced by rememberUpdatedState(reduced)
+    val latestHaptic by rememberUpdatedState(haptic)
+    val currentDismiss = rememberUpdatedState<(Float) -> Unit> { velocity ->
+        if (onBackWithVelocity != null) onBackWithVelocity(velocity) else onBack()
+    }
+    val headerPullModifier = Modifier.pointerInput(Unit) {
+        val tracker = VelocityTracker()
+        var crossed = false
+        detectVerticalDragGestures(
+            onDragStart = {
+                tracker.resetTracking()
+                crossed = false
+            },
+            onDragEnd = {
+                val velocity = tracker.calculateVelocity().y
+                scope.launch {
+                    if (pull.value > latestDismissThreshold || velocity > latestDismissVelocity) {
+                        currentDismiss.value(velocity)
+                    } else if (latestReduced) {
+                        pull.snapTo(0f)
+                    } else {
+                        pull.animateTo(0f, GlassSheetSpring)
+                    }
+                }
+            },
+            onDragCancel = {
+                scope.launch {
+                    if (latestReduced) pull.snapTo(0f) else pull.animateTo(0f, GlassSheetSpring)
+                }
+            },
+        ) { change, amount ->
+            tracker.addPosition(change.uptimeMillis, change.position)
+            change.consume()
+            val next = (pull.value + amount).coerceIn(0f, latestMaxPull.coerceAtLeast(1f))
+            if (!crossed && next >= latestDismissThreshold) {
+                crossed = true
+                latestHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            } else if (next < latestDismissThreshold) {
+                crossed = false
+            }
+            scope.launch(start = CoroutineStart.UNDISPATCHED) { pull.snapTo(next) }
+        }
+    }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = Color.Transparent,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+    GlassScreenScaffold(
+        modifier = Modifier
+            .fillMaxSize()
+            .focusRequester(sheetFocusRequester)
+            .focusable()
+            .semantics { paneTitle = "Session" },
+        headerHeight = PullNotchHeight + HeaderHeight,
         snackbarHost = {
             SnackbarHost(snackbar, modifier = Modifier.padding(horizontal = Gutter)) { data ->
                 GlassSurface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(RadiusLg),
                     dark = true,
-                    contentPadding = PaddingValues(horizontal = CardPad, vertical = 12.dp),
+                    contentPadding = PaddingValues(horizontal = CardPad, vertical = ItemGap),
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 ) {
-                    Text(data.visuals.message, color = GlassText, fontSize = 13.sp, lineHeight = 18.sp)
+                    Text(
+                        data.visuals.message,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = GlassText,
+                    )
                 }
             }
         },
-        topBar = {
-            Box(Modifier.fillMaxWidth()) {
-                HeaderScrim(Modifier.matchParentSize())
-                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    PullDownNotch(pull = pull, scope = scope, onBack = onBack, maxPull = maxPull, reduced = reduced)
-                    Box(
-                        Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 4.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Row(
-                            Modifier.widthIn(max = ContentMaxWidth).fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                val title = s?.title?.ifBlank { s.project }.orEmpty().ifBlank { sessionId.take(8) }
-                                Text(
-                                    title,
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = GlassText,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                val path = prettyPath(s?.cwd.orEmpty()).ifBlank { s?.project.orEmpty() }
-                                if (path.isNotBlank()) {
-                                    Text(
-                                        path,
-                                        fontSize = 11.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                        color = GlassMuted,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                            val status = s?.status
-                            if (status != null) {
-                                val tint = sessionStatusColor(status)
-                                Spacer(Modifier.width(8.dp))
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    PulsingDot(tint, pulse = status == "working" || status == "waiting", animated = true)
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(sessionStatusLabel(status), fontSize = 12.sp, color = tint, maxLines = 1)
-                                }
-                            }
+        header = {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .height(sessionHeaderHeight)
+                    .then(headerPullModifier),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                PullDownNotch(onBack = onBack)
+                GlassHeaderRow {
+                    Column(Modifier.weight(1f)) {
+                        val title = s?.let {
+                            sessionTitle(it.title, it.project, sessionId.take(8).ifBlank { "Session" })
+                        } ?: sessionId.take(8).ifBlank { "Session" }
+                        Text(
+                            title,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = GlassText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.semantics { heading() },
+                        )
+                        val path = sessionPath(s?.cwd, s?.project)
+                        if (path.isNotBlank()) {
+                            Text(
+                                path,
+                                style = GlassMonoSmall,
+                                color = GlassMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    val status = s?.status
+                    if (status != null) {
+                        val tint = if (liveConnection) sessionStatusColor(status) else GlassMuted
+                        val pulse = liveConnection && (status == "working" || status == "waiting")
+                        Spacer(Modifier.width(RowGap))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            PulsingDot(tint, pulse = pulse, animated = true)
+                            Spacer(Modifier.width(RowGap))
+                            Text(
+                                sessionStatusLabel(status, s?.waitingFor),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = tint,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
                 }
@@ -351,7 +472,7 @@ fun MinimalSessionScreen(
                     }
                 },
                 onSend = { sendPrompt() },
-                queue = s?.queue.orEmpty()?.filter { it.id !in removedQueueIds }.orEmpty(),
+                queue = s?.queue.orEmpty().filter { it.id !in removedQueueIds },
                 removingQueuedId = removingQueuedId,
                 onRemoveQueued = { removeQueued(it) },
                 feedbackText = feedbackText,
@@ -360,13 +481,16 @@ fun MinimalSessionScreen(
         },
     ) { pad ->
         Box(
-            Modifier.fillMaxSize().padding(pad),
+            Modifier.fillMaxSize(),
             contentAlignment = Alignment.TopCenter,
         ) {
             val session = s
             if (session == null) {
                 Box(
-                    Modifier.fillMaxSize().padding(horizontal = Gutter, vertical = 24.dp),
+                    Modifier.fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(top = pad.calculateTopPadding())
+                        .padding(horizontal = Gutter, vertical = 24.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (loadError != null) {
@@ -379,6 +503,8 @@ fun MinimalSessionScreen(
                             actionLabel = "Retry",
                             onAction = {
                                 loadError = null
+                                refreshError = null
+                                hasLoaded = false
                                 loadAttempt += 1
                             },
                         )
@@ -391,60 +517,81 @@ fun MinimalSessionScreen(
                         )
                     }
                 }
-                return@Scaffold
+                return@GlassScreenScaffold
             }
 
             val acts = session.activity
             val keys = remember(acts) { activityKeys(acts) }
             val grouped = remember(acts) { promptGroups(acts) }
-            val pending = visiblePending(session.pending).filter { it.id !in resolvedActionIds }
-            val stackedStats = LocalConfiguration.current.screenWidthDp < 340 ||
-                LocalDensity.current.fontScale >= 1.3f
+            val pending = visiblePending(session.pending).filter { decisionKey(sessionId, it.id) !in resolvedActions }
+            val pendingKeys = remember(pending) { stableItemKeys("pending", pending.map { it.id }) }
             val itemFadeIn: FiniteAnimationSpec<Float> =
                 if (reduced) tween(GlassQuickMs, easing = GlassEase) else tween(GlassStandardMs, easing = GlassEase)
             val itemFadeOut: FiniteAnimationSpec<Float> =
-                if (reduced) tween(120, easing = GlassExitEase) else tween(GlassExitMs, easing = GlassExitEase)
-            val itemPlacement: FiniteAnimationSpec<IntOffset> =
-                if (reduced) snap() else spring(stiffness = 380f, dampingRatio = 0.85f)
+                if (reduced) tween(GlassQuickMs, easing = GlassExitEase) else tween(GlassExitMs, easing = GlassExitEase)
 
             LazyColumn(
                 Modifier.fillMaxHeight().widthIn(max = ContentMaxWidth).fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = Gutter, vertical = ItemGap),
+                state = listState,
+                contentPadding = PaddingValues(
+                    start = Gutter,
+                    end = Gutter,
+                    top = pad.calculateTopPadding() + ItemGap,
+                    bottom = ItemGap,
+                ),
                 verticalArrangement = Arrangement.spacedBy(ItemGap),
             ) {
-                item(key = "info") { MinimalInfoRow(session) }
-                item(key = "stats") { MinimalStats(session, stackedStats) }
-                items(pending, key = { "pending:${it.id}" }) { p ->
+                if (connection != "live" || refreshError != null) {
+                    item(key = "session-banner") {
+                        SessionConnectionBanner(
+                            connection = connection,
+                            refreshError = refreshError,
+                            onRetry = {
+                                refreshError = null
+                                hasLoaded = false
+                                loadAttempt += 1
+                            },
+                        )
+                    }
+                }
+                item(key = "info") { MinimalInfoRow(session, liveConnection) }
+                item(key = "stats") { MinimalStats(session) }
+                itemsIndexed(pending, key = { idx, _ -> pendingKeys[idx] }) { _, p ->
+                    val key = decisionKey(sessionId, p.id)
                     MinimalPendingCard(
                         p = p,
+                        busyChoice = decisionInFlight[key].orEmpty(),
+                        decisionError = decisionErrors[key].orEmpty(),
                         modifier = Modifier.animateItem(
                             fadeInSpec = itemFadeIn,
-                            placementSpec = itemPlacement,
+                            placementSpec = null,
                             fadeOutSpec = itemFadeOut,
                         ),
-                        onDecision = { actionId, dec, answers -> repo.decision(sessionId, actionId, dec, answers) },
-                        onSettled = { actionId, succeeded ->
-                            if (succeeded) resolvedActionIds = resolvedActionIds + actionId
-                            refreshTick += 1
+                        onDecide = { choice, decision, answers ->
+                            actions.decide(repo, sessionId, p.id, choice, decision, answers)
                         },
                         onCopy = copyText,
                     )
                 }
                 item(key = "activity-header") {
-                    Text("Activity", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = GlassText)
+                    Text(
+                        "Activity",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = GlassText,
+                        modifier = Modifier.semantics { heading() },
+                    )
                 }
                 if (acts.isEmpty()) {
                     item(key = "activity-empty") {
                         GlassSurface(
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(RadiusLg),
                             contentPadding = PaddingValues(CardPad),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(
                                 "No activity yet. Prompts and steps will appear here.",
-                                fontSize = 12.sp,
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = GlassMuted,
-                                lineHeight = 18.sp,
                             )
                         }
                     }
@@ -452,27 +599,38 @@ fun MinimalSessionScreen(
                     for (g in grouped) {
                         val groupKey = if (g.promptIndex >= 0) keys[g.promptIndex] else "earlier"
                         val open = groupKey in openGroups
+                        val closing = groupKey in closingGroups
                         val groupItemKeys = g.items.map { keys[it] }.toSet()
                         val toggleAll = {
                             if (open) {
                                 openGroups = openGroups - groupKey
-                                if (groupItemKeys.isNotEmpty()) collapsedItems = collapsedItems - groupItemKeys
+                                if (groupItemKeys.isNotEmpty()) {
+                                    collapsedItems = collapsedItems - groupItemKeys
+                                    closingGroups = closingGroups + groupKey
+                                    val sequence = (closeSequences[groupKey] ?: 0) + 1
+                                    closeSequences[groupKey] = sequence
+                                    val exitDelay = (if (reduced) GlassQuickMs else GlassExitMs).toLong() + 20L
+                                    scope.launch {
+                                        delay(exitDelay)
+                                        if (closeSequences[groupKey] == sequence) {
+                                            closingGroups = closingGroups - groupKey
+                                        }
+                                    }
+                                }
                             } else {
                                 openGroups = openGroups + groupKey
+                                closeSequences[groupKey] = (closeSequences[groupKey] ?: 0) + 1
+                                closingGroups = closingGroups - groupKey
                             }
                         }
                         if (g.promptIndex >= 0) {
                             item(key = "prompt:$groupKey") {
                                 MinimalUserBubble(
                                     text = acts[g.promptIndex].text,
+                                    stateKey = groupKey,
                                     hasGroup = g.items.isNotEmpty(),
                                     allExpanded = open,
                                     onToggleGroup = toggleAll,
-                                    modifier = Modifier.animateItem(
-                                        fadeInSpec = itemFadeIn,
-                                        placementSpec = itemPlacement,
-                                        fadeOutSpec = itemFadeOut,
-                                    ),
                                 )
                             }
                         } else if (g.items.isNotEmpty()) {
@@ -480,7 +638,7 @@ fun MinimalSessionScreen(
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                     Text(
                                         "Earlier",
-                                        fontSize = 12.sp,
+                                        style = MaterialTheme.typography.bodyMedium,
                                         color = GlassMuted,
                                         modifier = Modifier.weight(1f),
                                     )
@@ -493,11 +651,13 @@ fun MinimalSessionScreen(
                                 }
                             }
                         }
-                        if (open) {
+                        if (open || closing) {
                             itemsIndexed(g.items, key = { _, idx -> "act:${keys[idx]}" }) { pos, idx ->
                                 val itemKey = keys[idx]
                                 MinimalActivityRow(
                                     a = acts[idx],
+                                    visible = open,
+                                    itemKey = itemKey,
                                     expanded = itemKey !in collapsedItems,
                                     onToggle = {
                                         collapsedItems = if (itemKey in collapsedItems) {
@@ -509,11 +669,6 @@ fun MinimalSessionScreen(
                                     indexInGroup = pos,
                                     reduced = reduced,
                                     onCopy = { copyText(acts[idx].text) },
-                                    modifier = Modifier.animateItem(
-                                        fadeInSpec = itemFadeIn,
-                                        placementSpec = itemPlacement,
-                                        fadeOutSpec = itemFadeOut,
-                                    ),
                                 )
                             }
                         }
@@ -525,67 +680,23 @@ fun MinimalSessionScreen(
 }
 
 @Composable
-private fun PullDownNotch(
-    pull: Animatable<Float, AnimationVector1D>,
-    scope: kotlinx.coroutines.CoroutineScope,
-    onBack: () -> Unit,
-    maxPull: Float = Float.MAX_VALUE,
-    reduced: Boolean = false,
-) {
-    val density = LocalDensity.current
-    val threshold = with(density) { 72.dp.toPx() }
+private fun PullDownNotch(onBack: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     val focused by src.collectIsFocusedAsState()
     val latestOnBack by rememberUpdatedState(onBack)
-    val latestReduced by rememberUpdatedState(reduced)
-    val latestMaxPull by rememberUpdatedState(maxPull)
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(RadiusMd)
     Box(
         Modifier
-            .padding(top = 2.dp)
-            .size(width = 120.dp, height = 48.dp)
-            .clip(shape)
+            .size(width = 120.dp, height = PullNotchHeight)
             .then(if (focused) Modifier.border(2.dp, GlassAccent, shape) else Modifier)
+            .clip(shape)
             .clickable(
                 interactionSource = src,
                 indication = null,
                 role = Role.Button,
-                onClickLabel = "Close session",
                 onClick = { latestOnBack() },
             )
-            .semantics { contentDescription = "Close session" }
-            .pointerInput(Unit) {
-                var startMs = 0L
-                var startValue = 0f
-                detectVerticalDragGestures(
-                    onDragStart = {
-                        startMs = SystemClock.uptimeMillis()
-                        startValue = pull.value
-                    },
-                    onDragEnd = {
-                        val elapsed = (SystemClock.uptimeMillis() - startMs).coerceAtLeast(1L)
-                        val velocity = (pull.value - startValue) / elapsed
-                        scope.launch {
-                            if (pull.value > threshold || velocity > 0.6f) {
-                                latestOnBack()
-                            } else if (latestReduced) {
-                                pull.snapTo(0f)
-                            } else {
-                                pull.animateTo(0f, springAnim(dampingRatio = 0.72f, stiffness = 520f))
-                            }
-                        }
-                    },
-                    onDragCancel = {
-                        scope.launch {
-                            if (latestReduced) pull.snapTo(0f) else pull.animateTo(0f, springAnim(dampingRatio = 0.8f, stiffness = 400f))
-                        }
-                    },
-                ) { change, amount ->
-                    change.consume()
-                    val next = (pull.value + amount).coerceIn(0f, latestMaxPull.coerceAtLeast(1f))
-                    scope.launch(start = CoroutineStart.UNDISPATCHED) { pull.snapTo(next) }
-                }
-            },
+            .semantics { contentDescription = "Close session" },
         contentAlignment = Alignment.TopCenter,
     ) {
         // plain grabber bar, top centre — no glass container
@@ -597,6 +708,63 @@ private fun PullDownNotch(
 }
 
 @Composable
+private fun SessionConnectionBanner(
+    connection: String,
+    refreshError: String?,
+    onRetry: () -> Unit,
+) {
+    val offline = isOfflineConnection(connection)
+    val title = when {
+        connection.startsWith("offline") -> "Offline — showing cached session state"
+        connection == "disconnected" -> "Disconnected — showing cached session state"
+        connection == "reconnecting" -> "Reconnecting — session state may be stale"
+        connection == "connecting" -> "Connecting — session state may be stale"
+        connection == "no token" -> "No token — showing cached session state"
+        refreshError != null -> "Couldn't refresh session"
+        else -> "Session state may be stale"
+    }
+    val detail = when {
+        connection.startsWith("offline") -> {
+            val base = offlineReason(connection)
+            if (refreshError != null) "$base $refreshError" else "$base Retrying automatically."
+        }
+        connection == "disconnected" -> "Connection stopped. Open Settings to reconnect."
+        connection == "no token" -> "Add your token in Settings to reconnect."
+        connection == "reconnecting" || connection == "connecting" -> "Showing the last known state."
+        else -> refreshError.orEmpty()
+    }
+    val danger = offline || refreshError != null
+    val color = if (danger) GlassDanger else GlassAccent
+    val pulse = connection == "reconnecting" || connection == "connecting"
+    GlassSurface(
+        shape = RoundedCornerShape(RadiusLg),
+        strong = danger,
+        contentPadding = PaddingValues(horizontal = CardPad, vertical = ItemGap),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            PulsingDot(color, pulse = pulse, size = 8, animated = true)
+            Spacer(Modifier.width(ItemGap))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (danger) GlassDanger else GlassText,
+                )
+                if (detail.isNotBlank()) {
+                    Text(detail, style = MaterialTheme.typography.bodySmall, color = GlassMuted)
+                }
+            }
+            if (refreshError != null) {
+                Spacer(Modifier.width(RowGap))
+                GlassTextButton("Retry", onRetry, color = GlassAccent)
+            }
+        }
+    }
+}
+
+@Composable
 private fun MinimalCard(
     modifier: Modifier = Modifier,
     strong: Boolean = false,
@@ -604,7 +772,7 @@ private fun MinimalCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     GlassSurface(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(RadiusXxl),
         strong = strong,
         dark = dark,
         contentPadding = PaddingValues(CardPad),
@@ -615,36 +783,36 @@ private fun MinimalCard(
 }
 
 @Composable
-private fun MinimalInfoRow(s: Session) {
-    val active = s.status == "working" || s.status == "waiting"
+private fun MinimalInfoRow(s: Session, liveConnection: Boolean) {
+    val active = liveConnection && (s.status == "working" || s.status == "waiting")
     val turnAnchor = parseIso(s.turnStartedAt)
     val startedAnchor = parseIso(s.startedAt)
     FlowRow(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(TightGap),
     ) {
         InfoMetric("Turn") {
             when {
-                active && turnAnchor != null -> ElapsedText(turnAnchor, fontSize = 12.sp, color = GlassText.copy(alpha = 0.9f))
+                active && turnAnchor != null ->
+                    ElapsedText(turnAnchor, style = MaterialTheme.typography.bodyMedium, color = GlassText.copy(alpha = 0.9f))
                 turnAnchor != null -> {
                     val clock = formatClock(s.turnStartedAt).take(5)
                     Text(
                         if (clock.isNotBlank()) "Last prompt $clock" else "—",
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.bodyMedium.tabular(),
                         color = GlassText.copy(alpha = 0.9f),
-                        style = GlassTabularNums,
                         maxLines = 1,
                     )
                 }
-                else -> Text("—", fontSize = 12.sp, color = GlassMuted, maxLines = 1)
+                else -> Text("—", style = MaterialTheme.typography.bodyMedium, color = GlassMuted, maxLines = 1)
             }
         }
         InfoMetric("Session") {
             if (startedAnchor != null) {
-                ElapsedText(startedAnchor, fontSize = 12.sp, color = GlassText.copy(alpha = 0.9f))
+                ElapsedText(startedAnchor, style = MaterialTheme.typography.bodyMedium, color = GlassText.copy(alpha = 0.9f))
             } else {
-                Text("—", fontSize = 12.sp, color = GlassMuted, maxLines = 1)
+                Text("—", style = MaterialTheme.typography.bodyMedium, color = GlassMuted, maxLines = 1)
             }
         }
     }
@@ -653,13 +821,13 @@ private fun MinimalInfoRow(s: Session) {
 @Composable
 private fun InfoMetric(label: String, value: @Composable () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("$label ", fontSize = 11.sp, color = GlassMuted, maxLines = 1)
+        Text("$label ", style = MaterialTheme.typography.bodySmall, color = GlassMuted, maxLines = 1)
         value()
     }
 }
 
 @Composable
-private fun MinimalStats(s: Session, stacked: Boolean) {
+private fun MinimalStats(s: Session) {
     MinimalCard(dark = true) {
         val stats = listOf(
             Triple("Input", compact(s.usage.input), "Input tokens"),
@@ -667,20 +835,23 @@ private fun MinimalStats(s: Session, stacked: Boolean) {
             Triple("Cache R", compact(s.usage.cacheRead), "Cache read tokens"),
             Triple("Cache W", compact(s.usage.cacheWrite), "Cache write tokens"),
         )
-        if (stacked) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                for (row in stats.chunked(2)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        for ((label, value, semanticLabel) in row) {
-                            StatCell(label, value, semanticLabel, Modifier.weight(1f))
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val stacked = maxWidth < StatStackWidth || LocalDensity.current.fontScale >= 1.3f
+            if (stacked) {
+                Column(verticalArrangement = Arrangement.spacedBy(ItemGap)) {
+                    for (row in stats.chunked(2)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ItemGap)) {
+                            for ((label, value, semanticLabel) in row) {
+                                StatCell(label, value, semanticLabel, Modifier.weight(1f))
+                            }
                         }
                     }
                 }
-            }
-        } else {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for ((label, value, semanticLabel) in stats) {
-                    StatCell(label, value, semanticLabel, Modifier.weight(1f))
+            } else {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RowGap)) {
+                    for ((label, value, semanticLabel) in stats) {
+                        StatCell(label, value, semanticLabel, Modifier.weight(1f))
+                    }
                 }
             }
         }
@@ -698,20 +869,16 @@ private fun MinimalStats(s: Session, stacked: Boolean) {
                 )
                 Text(
                     "Context ${compact(s.context.tokens)} / ${compact(window)} · ${(frac * 100).toInt()}%",
-                    fontSize = 11.sp,
+                    style = MaterialTheme.typography.bodySmall.tabular(),
                     color = GlassMuted,
-                    style = GlassTabularNums,
                 )
             }
         } else {
-            Column {
-                Text(
-                    "Context ${compact(s.context.tokens)} tokens",
-                    fontSize = 11.sp,
-                    color = GlassMuted,
-                    style = GlassTabularNums,
-                )
-            }
+            Text(
+                "Context ${compact(s.context.tokens)} tokens",
+                style = MaterialTheme.typography.bodySmall.tabular(),
+                color = GlassMuted,
+            )
         }
     }
 }
@@ -719,18 +886,21 @@ private fun MinimalStats(s: Session, stacked: Boolean) {
 @Composable
 private fun StatCell(label: String, value: String, semanticLabel: String, modifier: Modifier = Modifier) {
     Column(
-        modifier.semantics(mergeDescendants = true) { contentDescription = "$semanticLabel $value" },
+        modifier.clearAndSetSemantics { contentDescription = "$semanticLabel $value" },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
             value,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.titleSmall.tabular(),
             color = GlassText,
-            style = GlassTabularNums,
             maxLines = 1,
         )
-        Text(label, fontSize = 11.sp, color = GlassMuted, maxLines = 1)
+        Text(
+            label,
+            style = MaterialTheme.typography.bodySmall,
+            color = GlassMuted,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
@@ -765,25 +935,25 @@ private fun ExpiryText(expiresAt: String) {
     val remaining = ((end - now) / 1000).coerceAtLeast(0)
     Text(
         if (remaining > 0) "Expires in ${remaining}s" else "Expired",
-        fontSize = 11.sp,
+        style = MaterialTheme.typography.bodySmall.tabular(),
         color = if (remaining <= 10) GlassDanger else GlassMuted,
-        style = GlassTabularNums,
     )
 }
 
 @Composable
 private fun MinimalPendingCard(
     p: Pending,
+    busyChoice: String,
+    decisionError: String,
     modifier: Modifier = Modifier,
-    onDecision: suspend (String, String?, Map<String, String>?) -> Unit,
-    onSettled: (String, Boolean) -> Unit,
+    onDecide: (String, String?, Map<String, String>?) -> Unit,
     onCopy: (String) -> Unit,
 ) {
     val expired = rememberExpiryState(p.expiresAt)
     if (p.kind == "permission") {
-        MinimalPermissionCard(p, expired, modifier, onDecision, onSettled, onCopy)
+        MinimalPermissionCard(p, expired, busyChoice, decisionError, modifier, onDecide, onCopy)
     } else {
-        MinimalQuestionCard(p, expired, modifier, onDecision, onSettled)
+        MinimalQuestionCard(p, expired, busyChoice, decisionError, modifier, onDecide)
     }
 }
 
@@ -791,14 +961,12 @@ private fun MinimalPendingCard(
 private fun MinimalPermissionCard(
     p: Pending,
     expired: Boolean,
+    busyChoice: String,
+    decisionError: String,
     modifier: Modifier,
-    onDecision: suspend (String, String?, Map<String, String>?) -> Unit,
-    onSettled: (String, Boolean) -> Unit,
+    onDecide: (String, String?, Map<String, String>?) -> Unit,
     onCopy: (String) -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
-    var busyChoice by remember(p.id) { mutableStateOf("") }
-    var decisionError by remember(p.id) { mutableStateOf("") }
     var showAll by rememberSaveable(p.id) { mutableStateOf(false) }
     val pretty = remember(p.toolInput) {
         val el = p.toolInput
@@ -806,65 +974,52 @@ private fun MinimalPermissionCard(
             PrettyJson.encodeToString(JsonElement.serializer(), el)
         }.getOrDefault(el.toString())
     }
-    val truncated = pretty.length > ToolPreviewLimit
-    val shown = if (showAll || !truncated) pretty else pretty.take(ToolPreviewLimit)
+    val preview = remember(pretty, showAll) { previewText(pretty, showAll) }
     val canAct = !expired && busyChoice.isEmpty()
+    val haptic = LocalHapticFeedback.current
 
     fun decide(choice: String, decision: String) {
         if (!canAct) return
-        busyChoice = choice
-        decisionError = ""
-        scope.launch {
-            try {
-                onDecision(p.id, decision, null)
-                onSettled(p.id, true)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                busyChoice = ""
-                decisionError = decisionErrorText(e)
-                onSettled(p.id, false)
-            }
+        if (choice == "allow" || choice == "deny") {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         }
+        onDecide(choice, decision, null)
     }
 
     MinimalCard(strong = true, modifier = modifier) {
         Text(
             "Permission requested · ${p.toolName ?: "tool"}",
-            fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.titleMedium,
             color = GlassDanger,
-            lineHeight = 22.sp,
+            modifier = Modifier.semantics {
+                heading()
+                liveRegion = LiveRegionMode.Polite
+            },
         )
         if (pretty.isNotEmpty()) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.fillMaxWidth().heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
-                    SelectionContainer {
-                        Text(
-                            shown,
-                            fontSize = 12.sp,
-                            fontFamily = FontFamily.Monospace,
-                            color = GlassText,
-                            lineHeight = 18.sp,
-                        )
-                    }
-                }
-                if (truncated) {
+            Column(verticalArrangement = Arrangement.spacedBy(RowGap)) {
+                SelectionContainer {
                     Text(
-                        if (showAll) "Showing all ${pretty.length} characters" else "Showing ${shown.length} of ${pretty.length} characters",
-                        fontSize = 11.sp,
+                        preview.text,
+                        style = GlassMonoCode,
+                        color = GlassText,
+                    )
+                }
+                if (preview.isTruncated) {
+                    Text(
+                        "Showing ${preview.shownChars} of ${preview.totalChars} characters",
+                        style = MaterialTheme.typography.bodySmall.tabular(),
                         color = GlassMuted,
-                        style = GlassTabularNums,
                     )
                 }
                 FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(RowGap),
+                    verticalArrangement = Arrangement.spacedBy(TightGap),
                 ) {
                     GlassTextButton("Copy JSON", { onCopy(pretty) }, color = GlassAccent, contentDescription = "Copy tool input")
-                    if (truncated) {
+                    if (preview.canToggle) {
                         GlassTextButton(
-                            if (showAll) "Show less" else "Show all",
+                            if (showAll) "Show less" else "Show more",
                             { showAll = !showAll },
                             color = GlassAccent,
                         )
@@ -873,8 +1028,8 @@ private fun MinimalPermissionCard(
             }
         }
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(ItemGap),
+            verticalArrangement = Arrangement.spacedBy(RowGap),
         ) {
             GlassButton(
                 text = if (busyChoice == "allow") "Approving…" else "Approve",
@@ -892,9 +1047,8 @@ private fun MinimalPermissionCard(
         if (decisionError.isNotBlank()) {
             Text(
                 decisionError,
+                style = MaterialTheme.typography.bodyMedium,
                 color = GlassDanger,
-                fontSize = 12.sp,
-                lineHeight = 17.sp,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
@@ -906,61 +1060,54 @@ private fun MinimalPermissionCard(
 private fun MinimalQuestionCard(
     p: Pending,
     expired: Boolean,
+    busyChoice: String,
+    decisionError: String,
     modifier: Modifier,
-    onDecision: suspend (String, String?, Map<String, String>?) -> Unit,
-    onSettled: (String, Boolean) -> Unit,
+    onDecide: (String, String?, Map<String, String>?) -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
-    var picks by remember(p.id) { mutableStateOf<Map<String, Set<String>>>(emptyMap()) }
-    var other by remember(p.id) { mutableStateOf<Map<String, String>>(emptyMap()) }
-    var busyChoice by remember(p.id) { mutableStateOf("") }
-    var decisionError by remember(p.id) { mutableStateOf("") }
+    var draft by rememberSaveable(p.id, stateSaver = QuestionDraftSaver) { mutableStateOf(QuestionDraft()) }
     val canInteract = !expired && busyChoice.isEmpty()
-    val canSend = canInteract && canSubmit(p.questions, picks, other)
+    val canSend = canInteract && canSubmitByIndex(p.questions, draft.picks, draft.other)
 
     fun submit() {
         if (!canSend) return
-        busyChoice = "submit"
-        decisionError = ""
-        val answers = buildAnswers(p.questions, picks, other)
-        scope.launch {
-            try {
-                onDecision(p.id, null, answers)
-                onSettled(p.id, true)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                busyChoice = ""
-                decisionError = decisionErrorText(e)
-                onSettled(p.id, false)
-            }
-        }
+        onDecide("submit", null, buildAnswersByIndex(p.questions, draft.picks, draft.other))
     }
 
     MinimalCard(strong = true, modifier = modifier) {
-        Text("Question", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = GlassAccent2)
-        for (q in p.questions) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (q.header.isNotBlank()) Text(q.header, fontSize = 11.sp, color = GlassMuted)
-                Text(q.question, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = GlassText, lineHeight = 20.sp)
+        Text(
+            "Question",
+            style = MaterialTheme.typography.titleMedium,
+            color = GlassAccent2,
+            modifier = Modifier.semantics {
+                heading()
+                liveRegion = LiveRegionMode.Polite
+            },
+        )
+        p.questions.forEachIndexed { qi, q ->
+            Column(verticalArrangement = Arrangement.spacedBy(RowGap)) {
+                if (q.header.isNotBlank()) Text(q.header, style = MaterialTheme.typography.bodySmall, color = GlassMuted)
+                Text(q.question, style = MaterialTheme.typography.titleSmall, color = GlassText)
                 if (q.options.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        for (opt in q.options) {
+                    Column(
+                        modifier = if (!q.multiSelect) Modifier.selectableGroup() else Modifier,
+                        verticalArrangement = Arrangement.spacedBy(TightGap),
+                    ) {
+                        q.options.forEachIndexed { oi, opt ->
                             MinimalOptionRow(
                                 opt = opt,
                                 multi = q.multiSelect,
-                                selected = opt.label in picks[q.question].orEmpty(),
+                                selected = oi in draft.picks[qi].orEmpty(),
                                 enabled = canInteract,
                                 onToggle = { nowSelected ->
                                     if (canInteract) {
-                                        if (q.multiSelect) {
-                                            val cur = picks[q.question].orEmpty()
-                                            val next = if (nowSelected) cur + opt.label else cur - opt.label
-                                            picks = picks + (q.question to next)
+                                        val cur = draft.picks[qi].orEmpty()
+                                        val next = if (q.multiSelect) {
+                                            if (nowSelected) cur + oi else cur - oi
                                         } else {
-                                            picks = picks + (q.question to setOf(opt.label))
+                                            setOf(oi)
                                         }
-                                        other = other - q.question
+                                        draft = draft.copy(picks = draft.picks + (qi to next))
                                     }
                                 },
                             )
@@ -968,19 +1115,29 @@ private fun MinimalQuestionCard(
                     }
                 }
                 OutlinedTextField(
-                    value = other[q.question].orEmpty(),
+                    value = draft.other[qi].orEmpty(),
                     onValueChange = {
-                        if (canInteract) {
-                            other = other + (q.question to it)
-                            if (it.isNotBlank()) picks = picks - q.question
-                        }
+                        if (canInteract) draft = draft.copy(other = draft.other + (qi to it))
                     },
-                    label = { Text(if (p.questions.size > 1) "Other answer" else "Other", fontSize = 12.sp) },
-                    placeholder = { Text("Type an answer", fontSize = 12.sp, color = GlassMuted) },
+                    label = {
+                        Text(
+                            if (p.questions.size > 1) "Other answer" else "Other",
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    },
+                    placeholder = {
+                        Text(
+                            "Type an answer",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = GlassMuted,
+                        )
+                    },
                     enabled = canInteract,
                     maxLines = 3,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(RadiusLg),
+                    modifier = Modifier.fillMaxWidth().semantics {
+                        contentDescription = "Other answer for: ${q.question}"
+                    },
                     colors = glassFieldColors(),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 )
@@ -995,9 +1152,8 @@ private fun MinimalQuestionCard(
         if (decisionError.isNotBlank()) {
             Text(
                 decisionError,
+                style = MaterialTheme.typography.bodyMedium,
                 color = GlassDanger,
-                fontSize = 12.sp,
-                lineHeight = 17.sp,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
@@ -1017,16 +1173,21 @@ private fun MinimalOptionRow(
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
     val focused by src.collectIsFocusedAsState()
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(RadiusMd)
     val bg by animateColorAsState(
         targetValue = when {
-            selected -> Color.White.copy(alpha = 0.10f)
+            selected -> GlassAccent.copy(alpha = 0.12f)
             pressed && enabled -> Color.White.copy(alpha = 0.06f)
             else -> Color.Transparent
         },
-        animationSpec = tween(if (reduced) 0 else GlassQuickMs, easing = GlassEase),
+        animationSpec = if (reduced) snap() else tween(GlassQuickMs, easing = GlassEase),
         label = "optionBg",
     )
+    val borderModifier = when {
+        focused && enabled -> Modifier.border(2.dp, GlassAccent, shape)
+        selected -> Modifier.border(1.dp, GlassAccent.copy(alpha = 0.65f), shape)
+        else -> Modifier
+    }
     val interaction = if (multi) {
         Modifier.toggleable(
             value = selected,
@@ -1051,9 +1212,9 @@ private fun MinimalOptionRow(
         Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
+            .then(borderModifier)
             .clip(shape)
             .background(bg, shape)
-            .then(if (focused && enabled) Modifier.border(2.dp, GlassAccent, shape) else Modifier)
             .then(interaction)
             .padding(horizontal = 4.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1068,8 +1229,8 @@ private fun MinimalOptionRow(
                     checkedColor = GlassAccent,
                     uncheckedColor = GlassMuted,
                     checkmarkColor = GlassOnAccent,
-                    disabledCheckedColor = GlassAccent.copy(alpha = 0.35f),
-                    disabledUncheckedColor = GlassMuted.copy(alpha = 0.35f),
+                    disabledCheckedColor = GlassAccent.copy(alpha = 0.55f),
+                    disabledUncheckedColor = GlassMuted.copy(alpha = 0.55f),
                 ),
             )
         } else {
@@ -1081,24 +1242,26 @@ private fun MinimalOptionRow(
                 colors = RadioButtonDefaults.colors(
                     selectedColor = GlassAccent,
                     unselectedColor = GlassMuted,
-                    disabledSelectedColor = GlassAccent.copy(alpha = 0.35f),
-                    disabledUnselectedColor = GlassMuted.copy(alpha = 0.35f),
+                    disabledSelectedColor = GlassAccent.copy(alpha = 0.55f),
+                    disabledUnselectedColor = GlassMuted.copy(alpha = 0.55f),
                 ),
             )
         }
         Column(Modifier.weight(1f).padding(start = 4.dp)) {
             Text(
                 opt.label,
-                fontSize = 13.sp,
-                color = if (enabled) GlassText else GlassText.copy(alpha = 0.55f),
-                lineHeight = 18.sp,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (enabled) GlassText else GlassText.copy(alpha = 0.85f),
             )
             if (opt.description.isNotBlank()) {
                 Text(
                     opt.description,
-                    fontSize = 12.sp,
-                    color = if (enabled) GlassMuted else GlassMuted.copy(alpha = 0.55f),
-                    lineHeight = 17.sp,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = when {
+                        !enabled -> GlassMuted
+                        selected -> GlassText.copy(alpha = 0.86f)
+                        else -> GlassMuted
+                    },
                 )
             }
         }
@@ -1108,23 +1271,45 @@ private fun MinimalOptionRow(
 @Composable
 private fun MinimalUserBubble(
     text: String,
+    stateKey: String,
     hasGroup: Boolean,
     allExpanded: Boolean,
     onToggleGroup: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
-        Text("You", fontSize = 11.sp, color = GlassMuted, modifier = Modifier.padding(end = 4.dp, bottom = 4.dp))
+    var showAll by rememberSaveable(stateKey) { mutableStateOf(false) }
+    val preview = remember(text, showAll) { previewText(text, showAll) }
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+        Text(
+            "You",
+            style = MaterialTheme.typography.bodySmall,
+            color = GlassMuted,
+            modifier = Modifier.padding(end = 4.dp, bottom = 4.dp),
+        )
         GlassSurface(
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(RadiusXl),
             strong = true,
             bright = true,
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
             modifier = Modifier.widthIn(max = 340.dp),
         ) {
             SelectionContainer {
-                Text(text, fontSize = 13.sp, color = GlassText, lineHeight = 19.sp)
+                Text(preview.text, style = MaterialTheme.typography.bodyLarge, color = GlassText)
             }
+        }
+        if (preview.isTruncated) {
+            Text(
+                "Showing ${preview.shownChars} of ${preview.totalChars} characters",
+                style = MaterialTheme.typography.bodySmall.tabular(),
+                color = GlassMuted,
+                modifier = Modifier.padding(end = 4.dp, top = 4.dp),
+            )
+        }
+        if (preview.canToggle) {
+            GlassTextButton(
+                if (showAll) "Show less" else "Show more",
+                { showAll = !showAll },
+                color = GlassAccent,
+            )
         }
         if (hasGroup) {
             GlassTextButton(
@@ -1139,53 +1324,89 @@ private fun MinimalUserBubble(
 @Composable
 private fun MinimalActivityRow(
     a: Activity,
+    visible: Boolean,
+    itemKey: String,
     expanded: Boolean,
     onToggle: () -> Unit,
     reduced: Boolean,
     onCopy: () -> Unit,
-    modifier: Modifier = Modifier,
     indexInGroup: Int = 0,
 ) {
     val isMono = a.kind == "tool" || a.kind == "result"
     val labelColor = if (a.kind == "result" && a.error) GlassDanger else GlassMuted
-    val chevron by animateFloatAsState(
+    val chevronState = animateFloatAsState(
         targetValue = if (expanded) 90f else 0f,
-        animationSpec = if (reduced) snap() else spring(dampingRatio = 0.7f, stiffness = 520f),
+        animationSpec = if (reduced) snap() else GlassRevealSpring,
         label = "chevron",
     )
+    val headerSource = remember { MutableInteractionSource() }
+    val headerPressed by headerSource.collectIsPressedAsState()
+    val headerFocused by headerSource.collectIsFocusedAsState()
     var shown by remember { mutableStateOf(false) }
+    var showAll by rememberSaveable(itemKey) { mutableStateOf(false) }
     LaunchedEffect(Unit) { shown = true }
-    val delayMs = if (reduced) 0 else minOf(indexInGroup * 28, 220)
+    val delayMs = if (reduced) 0 else staggerDelayMs(indexInGroup)
+    val preview = remember(a.text, showAll) { previewText(a.text, showAll) }
     AnimatedVisibility(
-        visible = shown,
+        visible = visible && shown,
+        modifier = Modifier.fillMaxWidth(),
         enter = if (reduced) {
             fadeIn(tween(GlassQuickMs, easing = GlassEase))
         } else {
-            fadeIn(tween(220, delayMillis = delayMs, easing = GlassEase)) +
+            fadeIn(tween(GlassStandardMs, delayMillis = delayMs, easing = GlassEase)) +
                 expandVertically(
-                    animationSpec = spring(dampingRatio = 0.8f, stiffness = 380f),
+                    animationSpec = GlassRevealSizeSpring,
                     expandFrom = Alignment.Top,
                 )
         },
+        exit = if (reduced) {
+            fadeOut(tween(GlassQuickMs, easing = GlassExitEase))
+        } else {
+            fadeOut(tween(GlassExitMs, easing = GlassExitEase)) +
+                shrinkVertically(tween(GlassExitMs, easing = GlassExitEase))
+        },
     ) {
         GlassSurface(
-            shape = RoundedCornerShape(16.dp),
-            contentPadding = PaddingValues(CardPad),
-            onClick = onToggle,
-            onClickLabel = if (expanded) "Collapse details" else "Expand details",
-            modifier = modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 48.dp)
-                .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" },
+            shape = RoundedCornerShape(RadiusLg),
+            contentPadding = PaddingValues(0.dp),
+            modifier = Modifier.fillMaxWidth(),
         ) {
             Column(Modifier.fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(activityLabel(a), fontSize = 11.sp, color = labelColor, maxLines = 1, fontWeight = FontWeight.Medium)
-                    Spacer(Modifier.width(12.dp))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .then(if (headerPressed) Modifier.background(Color.White.copy(alpha = 0.05f)) else Modifier)
+                        .then(
+                            if (headerFocused) {
+                                Modifier.border(2.dp, GlassAccent, RoundedCornerShape(RadiusLg))
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .clickable(
+                            interactionSource = headerSource,
+                            indication = null,
+                            role = Role.Button,
+                            onClickLabel = if (expanded) "Collapse details" else "Expand details",
+                            onClick = onToggle,
+                        )
+                        .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" }
+                        .padding(CardPad),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        activityLabel(a),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = labelColor,
+                        maxLines = 1,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Spacer(Modifier.width(ItemGap))
                     if (!expanded) {
                         Text(
                             activitySummary(a),
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = GlassMuted,
                             modifier = Modifier.weight(1f),
                             maxLines = 1,
@@ -1194,12 +1415,15 @@ private fun MinimalActivityRow(
                     } else {
                         Spacer(Modifier.weight(1f))
                     }
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        "▸",
-                        fontSize = 12.sp,
-                        color = GlassMuted,
-                        modifier = Modifier.rotate(chevron).clearAndSetSemantics {},
+                    Spacer(Modifier.width(RowGap))
+                    Icon(
+                        painterResource(R.drawable.ic_chevron_right),
+                        contentDescription = null,
+                        tint = GlassMuted,
+                        modifier = Modifier
+                            .size(16.dp)
+                            .graphicsLayer { rotationZ = chevronState.value }
+                            .clearAndSetSemantics {},
                     )
                 }
                 AnimatedVisibility(
@@ -1207,30 +1431,51 @@ private fun MinimalActivityRow(
                     enter = if (reduced) {
                         fadeIn(tween(GlassQuickMs, easing = GlassEase))
                     } else {
-                        fadeIn(tween(220, easing = GlassEase)) + expandVertically(tween(220, easing = GlassEase))
+                        fadeIn(tween(GlassStandardMs, easing = GlassEase)) +
+                            expandVertically(tween(GlassStandardMs, easing = GlassEase))
                     },
                     exit = if (reduced) {
-                        fadeOut(tween(100, easing = GlassExitEase))
+                        fadeOut(tween(GlassQuickMs, easing = GlassExitEase))
                     } else {
                         fadeOut(tween(GlassExitMs, easing = GlassExitEase)) +
                             shrinkVertically(tween(GlassExitMs, easing = GlassExitEase))
                     },
                 ) {
-                    Column(Modifier.padding(top = ItemGap), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(
+                        Modifier.padding(start = CardPad, end = CardPad, bottom = CardPad),
+                        verticalArrangement = Arrangement.spacedBy(RowGap),
+                    ) {
                         Text(
-                            a.text,
-                            fontSize = 12.sp,
-                            fontFamily = if (isMono) FontFamily.Monospace else FontFamily.Default,
+                            preview.text,
+                            style = if (isMono) GlassMonoCode else MaterialTheme.typography.bodyMedium,
                             fontStyle = if (a.kind == "thought") FontStyle.Italic else FontStyle.Normal,
                             color = GlassText,
-                            lineHeight = 18.sp,
                         )
-                        GlassTextButton(
-                            "Copy",
-                            onCopy,
-                            color = GlassAccent,
-                            contentDescription = "Copy ${activityLabel(a)} text",
-                        )
+                        if (preview.isTruncated) {
+                            Text(
+                                "Showing ${preview.shownChars} of ${preview.totalChars} characters",
+                                style = MaterialTheme.typography.bodySmall.tabular(),
+                                color = GlassMuted,
+                            )
+                        }
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(RowGap),
+                            verticalArrangement = Arrangement.spacedBy(TightGap),
+                        ) {
+                            if (preview.canToggle) {
+                                GlassTextButton(
+                                    if (showAll) "Show less" else "Show more",
+                                    { showAll = !showAll },
+                                    color = GlassAccent,
+                                )
+                            }
+                            GlassTextButton(
+                                "Copy",
+                                onCopy,
+                                color = GlassAccent,
+                                contentDescription = "Copy ${activityLabel(a)} text",
+                            )
+                        }
                     }
                 }
             }
@@ -1252,8 +1497,13 @@ private fun MinimalPromptBar(
     feedbackError: Boolean,
 ) {
     val reduced = rememberReducedMotion()
+    val compact = WindowInsets.ime.getBottom(LocalDensity.current) > 0 ||
+        LocalConfiguration.current.screenHeightDp < 480
+    var showAllQueue by rememberSaveable { mutableStateOf(false) }
+    val maxQueue = if (compact) 1 else 3
+    val visibleQueue = if (showAllQueue) queue else queue.take(maxQueue)
     val canSend = enabled && draft.isNotBlank() && !sending
-    val sendFactor by animateFloatAsState(
+    val sendFactorState = animateFloatAsState(
         targetValue = if (canSend) 1f else 0f,
         animationSpec = if (reduced) snap() else tween(GlassQuickMs, easing = GlassEase),
         label = "sendEnabled",
@@ -1263,6 +1513,7 @@ private fun MinimalPromptBar(
         feedbackText.isNotEmpty() -> feedbackText
         else -> "Sends run as a new turn and open a live log in Terminal on your Mac."
     }
+    val showHelper = !compact || sending || feedbackText.isNotEmpty() || feedbackError
     val messageColor = when {
         sending -> GlassMuted
         feedbackError -> GlassDanger
@@ -1270,7 +1521,7 @@ private fun MinimalPromptBar(
         else -> GlassMuted
     }
     GlassSurface(
-        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+        shape = RoundedCornerShape(topStart = RadiusXxl, topEnd = RadiusXxl),
         dark = true,
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -1281,47 +1532,47 @@ private fun MinimalPromptBar(
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     .imePadding()
-                    .padding(horizontal = Gutter, vertical = ItemGap),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(horizontal = Gutter, vertical = if (compact) RowGap else ItemGap),
+                verticalArrangement = Arrangement.spacedBy(RowGap),
             ) {
                 if (queue.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("Queued (${queue.size})", fontSize = 11.sp, color = GlassMuted)
-                        Column(
-                            Modifier.fillMaxWidth().heightIn(max = 124.dp).verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            queue.forEachIndexed { idx, q ->
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        q.text,
-                                        modifier = Modifier.weight(1f),
-                                        fontFamily = FontFamily.Monospace,
-                                        fontSize = 11.sp,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        color = GlassText,
-                                        lineHeight = 16.sp,
-                                    )
-                                    GlassTextButton(
-                                        "✕",
-                                        { onRemoveQueued(q.id) },
-                                        enabled = removingQueuedId == null,
-                                        contentDescription = if (removingQueuedId == q.id) {
-                                            "Removing queued prompt"
-                                        } else {
-                                            "Remove queued prompt ${idx + 1} of ${queue.size}"
-                                        },
-                                    )
-                                }
+                        Text("Queued (${queue.size})", style = MaterialTheme.typography.bodySmall, color = GlassMuted)
+                        visibleQueue.forEachIndexed { idx, q ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    q.text,
+                                    modifier = Modifier.weight(1f),
+                                    style = GlassMonoSmall,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = GlassText,
+                                )
+                                GlassIconButton(
+                                    icon = painterResource(R.drawable.ic_close),
+                                    contentDescription = if (removingQueuedId == q.id) {
+                                        "Removing queued prompt"
+                                    } else {
+                                        "Remove queued prompt ${idx + 1} of ${queue.size}"
+                                    },
+                                    onClick = { onRemoveQueued(q.id) },
+                                    enabled = removingQueuedId == null,
+                                )
                             }
+                        }
+                        if (queue.size > maxQueue) {
+                            GlassTextButton(
+                                if (showAllQueue) "Show fewer" else "Show all (${queue.size})",
+                                { showAllQueue = !showAllQueue },
+                                color = GlassAccent,
+                            )
                         }
                     }
                 }
                 Row(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(ItemGap),
                 ) {
                     OutlinedTextField(
                         value = draft,
@@ -1329,9 +1580,15 @@ private fun MinimalPromptBar(
                         modifier = Modifier.weight(1f),
                         enabled = enabled,
                         readOnly = sending,
-                        placeholder = { Text("Prompt Claude…", fontSize = 13.sp, color = GlassMuted) },
-                        maxLines = 4,
-                        shape = RoundedCornerShape(16.dp),
+                        placeholder = {
+                            Text(
+                                "Prompt Claude…",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = GlassMuted,
+                            )
+                        },
+                        maxLines = if (compact) 2 else 4,
+                        shape = RoundedCornerShape(RadiusLg),
                         colors = glassFieldColors(),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                         keyboardActions = KeyboardActions(onSend = { if (canSend) onSend() }),
@@ -1342,6 +1599,7 @@ private fun MinimalPromptBar(
                         enabled = canSend,
                         style = GlassButtonStyle.Primary,
                         modifier = Modifier.graphicsLayer {
+                            val sendFactor = sendFactorState.value
                             val scaleFactor = 0.96f + 0.04f * sendFactor
                             scaleX = scaleFactor
                             scaleY = scaleFactor
@@ -1349,20 +1607,21 @@ private fun MinimalPromptBar(
                         },
                     )
                 }
-                Crossfade(
-                    targetState = displayMessage,
-                    animationSpec = tween(if (reduced) 100 else 160, easing = GlassEase),
-                    label = "feedback",
-                ) { msg ->
-                    Text(
-                        msg,
-                        fontSize = 12.sp,
-                        color = messageColor,
-                        lineHeight = 17.sp,
-                        modifier = Modifier.semantics {
-                            if (sending || feedbackText.isNotEmpty()) liveRegion = LiveRegionMode.Polite
-                        },
-                    )
+                if (showHelper) {
+                    Crossfade(
+                        targetState = displayMessage,
+                        animationSpec = if (reduced) snap() else tween(GlassQuickMs, easing = GlassEase),
+                        label = "feedback",
+                    ) { msg ->
+                        Text(
+                            msg,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = messageColor,
+                            modifier = Modifier.semantics {
+                                if (sending || feedbackText.isNotEmpty()) liveRegion = LiveRegionMode.Polite
+                            },
+                        )
+                    }
                 }
             }
         }

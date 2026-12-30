@@ -5,6 +5,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -29,85 +30,142 @@ private fun connectionError(e: Exception): String {
     return if (msg.length > 120) msg.take(117).trimEnd() + "…" else msg
 }
 
-class Repository(private val api: Api) {
+class Repository(initialApi: Api) {
+    private val lock = Any()
+    @Volatile
+    private var api: Api = initialApi
+    private var generation = 0
+    private var job: Job? = null
+    private var call: Call? = null
+
     private val _snapshot = MutableStateFlow<Snapshot?>(null)
     val snapshot: StateFlow<Snapshot?> = _snapshot
 
     private val _connection = MutableStateFlow("connecting")
     val connection: StateFlow<String> = _connection
 
-    private var job: Job? = null
-    private var call: Call? = null
+    private fun isCurrent(gen: Int): Boolean = synchronized(lock) { gen == generation }
 
-    fun start(scope: CoroutineScope) {
-        if (job?.isActive == true) return
-        job = scope.launch(Dispatchers.IO) {
-            var backoff = InitialBackoffMs
-            var firstAttempt = true
-            while (isActive) {
-                _connection.value = if (firstAttempt) "connecting" else "reconnecting"
-                firstAttempt = false
-                try {
-                    val c = api.openStream()
-                    call = c
-                    c.execute().use { res ->
-                        if (!res.isSuccessful) {
-                            val body = res.body?.string().orEmpty()
-                            throw ApiException(res.code, parseApiError(res.code, body))
-                        }
-                        _connection.value = "live"
-                        backoff = InitialBackoffMs
-                        val reader = SseReader()
-                        val src = res.body?.source() ?: return@use
-                        while (isActive && !src.exhausted()) {
-                            val line = src.readUtf8Line() ?: break
-                            val ev = reader.feed(line)
-                            if (ev != null && ev.event == "state") {
-                                try {
-                                    _snapshot.value = AppJson.decodeFromString(Snapshot.serializer(), ev.data)
-                                } catch (e: Exception) {
-                                    // Never log the payload: it contains session titles/prompts.
-                                    Log.w(TAG, "Ignoring malformed state snapshot (${e.javaClass.simpleName})")
-                                }
-                            }
-                        }
-                    }
-                    if (isActive) _connection.value = "reconnecting"
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    if (!isActive) break
-                    _connection.value = "offline: ${connectionError(e)}"
-                }
-                if (isActive) {
-                    delay(backoffWithJitter(backoff, Math.random()))
-                    backoff = minOf(backoff * 2, MaxBackoffMs)
-                }
-            }
+    private fun setConnection(gen: Int, value: String) {
+        synchronized(lock) {
+            if (gen == generation) _connection.value = value
         }
     }
 
-    /** Apply new URL/token settings without leaving the UI in a disconnected flash. */
-    fun restart(scope: CoroutineScope) {
-        job?.cancel()
-        call?.cancel()
-        job = null
-        call = null
-        _snapshot.value = null
-        start(scope)
+    fun start(scope: CoroutineScope) {
+        synchronized(lock) {
+            if (job?.isActive == true) return
+            val gen = ++generation
+            job = scope.launch(Dispatchers.IO) { run(gen) }
+        }
+    }
+
+    /**
+     * Point the connection at a new server/token and reconnect.
+     * Intentionally keeps the last snapshot so the UI stays populated until the new stream delivers.
+     */
+    fun restart(newApi: Api, scope: CoroutineScope) {
+        var oldCall: Call? = null
+        var oldJob: Job? = null
+        synchronized(lock) {
+            oldCall = call
+            oldJob = job
+            call = null
+            job = null
+            api = newApi
+            val gen = ++generation
+            _connection.value = "connecting"
+            job = scope.launch(Dispatchers.IO) { run(gen) }
+        }
+        oldCall?.cancel()
+        oldJob?.cancel()
     }
 
     fun stop() {
-        call?.cancel()
-        job?.cancel()
-        job = null
-        call = null
-        _connection.value = "disconnected"
+        var oldCall: Call? = null
+        var oldJob: Job? = null
+        synchronized(lock) {
+            generation++
+            oldCall = call
+            oldJob = job
+            call = null
+            job = null
+            _connection.value = "disconnected"
+        }
+        oldCall?.cancel()
+        oldJob?.cancel()
     }
 
     fun reset() {
-        _snapshot.value = null
-        _connection.value = "no token"
+        synchronized(lock) {
+            _snapshot.value = null
+            _connection.value = "no token"
+        }
+    }
+
+    private suspend fun run(gen: Int) {
+        var backoff = InitialBackoffMs
+        var firstAttempt = true
+        while (currentCoroutineContext().isActive) {
+            if (!isCurrent(gen)) return
+            setConnection(gen, if (firstAttempt) "connecting" else "reconnecting")
+            firstAttempt = false
+            var activeCall: Call? = null
+            try {
+                val localApi = synchronized(lock) {
+                    if (gen != generation) return
+                    api
+                }
+                val c = localApi.openStream()
+                activeCall = c
+                synchronized(lock) {
+                    if (gen != generation) {
+                        c.cancel()
+                        return
+                    }
+                    call = c
+                }
+                c.execute().use { res ->
+                    if (!isCurrent(gen)) return
+                    if (!res.isSuccessful) {
+                        val body = res.body?.string().orEmpty()
+                        throw ApiException(res.code, parseApiError(res.code, body))
+                    }
+                    setConnection(gen, "live")
+                    backoff = InitialBackoffMs
+                    val reader = SseReader()
+                    val src = res.body?.source() ?: return@use
+                    while (currentCoroutineContext().isActive && isCurrent(gen) && !src.exhausted()) {
+                        val line = src.readUtf8Line() ?: break
+                        val ev = reader.feed(line)
+                        if (ev != null && ev.event == "state" && isCurrent(gen)) {
+                            try {
+                                val decoded = AppJson.decodeFromString(Snapshot.serializer(), ev.data)
+                                synchronized(lock) {
+                                    if (gen == generation) _snapshot.value = decoded
+                                }
+                            } catch (e: Exception) {
+                                // Never log the payload: it contains session titles/prompts.
+                                Log.w(TAG, "Ignoring malformed state snapshot (${e.javaClass.simpleName})")
+                            }
+                        }
+                    }
+                }
+                setConnection(gen, "reconnecting")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (!isCurrent(gen) || !currentCoroutineContext().isActive) return
+                setConnection(gen, "offline: ${connectionError(e)}")
+            } finally {
+                synchronized(lock) {
+                    if (call === activeCall) call = null
+                }
+            }
+            if (!isCurrent(gen) || !currentCoroutineContext().isActive) return
+            delay(backoffWithJitter(backoff, Math.random()))
+            backoff = minOf(backoff * 2, MaxBackoffMs)
+        }
     }
 
     suspend fun decision(sessionId: String, actionId: String, decision: String?, answers: Map<String, String>?) =

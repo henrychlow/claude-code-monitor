@@ -1,12 +1,15 @@
 package com.henry.claudepulse
 
+import androidx.compose.runtime.Immutable
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 
+@Immutable
 @Serializable
 data class Snapshot(val sessions: List<Session> = emptyList())
 
+@Immutable
 @Serializable
 data class Session(
     val id: String = "",
@@ -25,6 +28,7 @@ data class Session(
     val queue: List<QueuedPrompt> = emptyList(),
 )
 
+@Immutable
 @Serializable
 data class Activity(
     val at: String = "",
@@ -34,24 +38,26 @@ data class Activity(
     val error: Boolean = false,
 )
 
+@Immutable
 @Serializable
 data class Usage(val input: Long = 0, val output: Long = 0, val cacheRead: Long = 0, val cacheWrite: Long = 0)
 
+@Immutable
 @Serializable
 data class ContextInfo(val tokens: Long = 0, val window: Long? = null)
 
+@Immutable
 @Serializable
 data class Pending(
     val id: String = "",
-    val sessionId: String = "",
     val kind: String = "",
     val toolName: String? = null,
     val toolInput: JsonElement? = null,
     val questions: List<Question> = emptyList(),
-    val createdAt: String = "",
     val expiresAt: String = "",
 )
 
+@Immutable
 @Serializable
 data class Question(
     val question: String = "",
@@ -60,12 +66,15 @@ data class Question(
     val multiSelect: Boolean = false,
 )
 
+@Immutable
 @Serializable
 data class Option(val label: String = "", val description: String = "")
 
+@Immutable
 @Serializable
-data class QueuedPrompt(val id: String = "", val text: String = "", val createdAt: String = "")
+data class QueuedPrompt(val id: String = "", val text: String = "")
 
+@Immutable
 @Serializable
 data class ArchiveEntry(
     val id: String = "",
@@ -75,6 +84,7 @@ data class ArchiveEntry(
     val lastActivity: String? = null,
 )
 
+@Immutable
 @Serializable
 data class ArchiveResponse(val sessions: List<ArchiveEntry> = emptyList())
 
@@ -83,6 +93,9 @@ val AppJson = Json {
     encodeDefaults = true
     explicitNulls = false
 }
+
+fun sessionTitle(title: String, project: String, fallback: String = "Session"): String =
+    title.ifBlank { project.ifBlank { fallback } }
 
 fun visiblePending(pending: List<Pending>): List<Pending> = pending.filter { p ->
     when (p.kind) {
@@ -96,8 +109,9 @@ private fun timestampMs(ts: String?): Long =
     ts?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() } ?: 0L
 
 /**
- * Reconcile the full fetched session detail with the fresher live snapshot:
- * pending/queue/status always follow live, while activity/usage prefer live only when its lastActivity is newer.
+ * Reconcile fetched session detail with the live snapshot:
+ * status/pending/queue/usage/context/startedAt/turnStartedAt follow live (live is the source of truth),
+ * activity prefers the fuller detail unless live has newer activity, and timestamps never regress.
  */
 fun mergeSession(detail: Session?, live: Session?, sessionId: String): Session? {
     val l = live?.takeIf { it.id == sessionId }
@@ -113,10 +127,14 @@ fun mergeSession(detail: Session?, live: Session?, sessionId: String): Session? 
         pending = l.pending,
         queue = l.queue,
         activity = if (liveNewer && l.activity.isNotEmpty()) l.activity else detail.activity,
-        usage = if (liveNewer) l.usage else detail.usage,
-        context = if (liveNewer) l.context else detail.context,
-        startedAt = detail.startedAt ?: l.startedAt,
-        turnStartedAt = l.turnStartedAt ?: detail.turnStartedAt,
-        lastActivity = if (liveNewer) l.lastActivity else detail.lastActivity,
+        usage = l.usage,
+        context = l.context,
+        startedAt = l.startedAt ?: detail.startedAt,
+        turnStartedAt = l.turnStartedAt,
+        lastActivity = if (timestampMs(l.lastActivity) >= timestampMs(detail.lastActivity)) {
+            l.lastActivity ?: detail.lastActivity
+        } else {
+            detail.lastActivity
+        },
     )
 }

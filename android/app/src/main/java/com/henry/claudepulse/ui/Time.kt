@@ -9,7 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.text.TextStyle
 import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.ZoneId
@@ -112,7 +112,7 @@ fun rememberElapsedText(anchorMs: Long?, running: Boolean = true): String {
 @Composable
 fun ElapsedText(
     anchorMs: Long?,
-    fontSize: TextUnit,
+    style: TextStyle,
     color: Color,
     modifier: Modifier = Modifier,
     running: Boolean = true,
@@ -121,9 +121,8 @@ fun ElapsedText(
     Text(
         text,
         modifier = modifier,
-        fontSize = fontSize,
         color = color,
-        style = GlassTabularNums,
+        style = style.tabular(),
         maxLines = 1,
     )
 }

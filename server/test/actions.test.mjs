@@ -43,6 +43,7 @@ test("question validates exact answer keys and stays pending on invalid body", a
   const [item] = store.list();
   assert.equal(store.resolve(item.id, { answers: { "Wrong?": "A" } }), false);
   assert.equal(store.resolve(item.id, { answers: { "Pick?": 7 } }), false);
+  assert.equal(store.resolve(item.id, { answers: { "Pick?": "x".repeat(4001) } }), false);
   assert.equal(store.list().length, 1);
   assert.equal(store.resolve(item.id, { answers: { "Pick?": "A" } }), true);
   assert.deepEqual(await p, { answers: { "Pick?": "A" } });

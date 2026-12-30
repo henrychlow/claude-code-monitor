@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdtempSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { networkInterfaces, tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadOrCreateToken, isAuthorized, isLocalRequest } from "../src/auth.mjs";
 
@@ -42,6 +42,11 @@ test("isLocalRequest accepts loopback and own host, rejects other hosts", () => 
     assert.equal(isLocalRequest({ socket: { remoteAddress: a } }, host), true, a);
   }
   assert.equal(isLocalRequest({ socket: { remoteAddress: "100.64.0.6" } }, host), false);
+  const iface = Object.values(networkInterfaces()).flat().find((x) => x && !x.internal && x.address);
+  if (iface) {
+    assert.equal(isLocalRequest({ socket: { remoteAddress: iface.address } }, "mac.example.ts.net"), true);
+  }
+  assert.equal(isLocalRequest({ socket: { remoteAddress: "203.0.113.9" } }, "mac.example.ts.net"), false);
 });
 
 test("startup message never prints the token to a non-TTY log", async () => {

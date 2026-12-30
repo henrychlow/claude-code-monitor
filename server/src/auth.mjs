@@ -1,5 +1,7 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { isIP } from "node:net";
+import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 
 export async function loadOrCreateToken(stateDir) {
@@ -29,9 +31,25 @@ export function isAuthorized(req, token) {
   return typeof auth === "string" && auth.startsWith("Bearer ") && safeEq(auth.slice(7), token);
 }
 
+function localInterfaceAddresses() {
+  const out = new Set();
+  try {
+    for (const list of Object.values(networkInterfaces())) {
+      for (const info of list ?? []) {
+        if (info?.address) out.add(info.address.split("%")[0].toLowerCase());
+      }
+    }
+  } catch {}
+  return out;
+}
+
 export function isLocalRequest(req, hostIp) {
-  const addr = (req.socket?.remoteAddress ?? "").replace(/^::ffff:/, "");
-  return addr === "127.0.0.1" || addr === "::1" || (hostIp && addr === hostIp);
+  const addr = (req.socket?.remoteAddress ?? "").replace(/^::ffff:/, "").toLowerCase();
+  const host = typeof hostIp === "string" ? hostIp.toLowerCase() : "";
+  if (addr === "127.0.0.1" || addr === "::1" || (host && addr === host)) return true;
+  // A hostname bind address (e.g. *.ts.net) arrives with the resolved local interface IP as remoteAddress.
+  if (host && isIP(host) === 0) return localInterfaceAddresses().has(addr);
+  return false;
 }
 
 export function startupTokenMessage({ fresh, token, stateDir, isTTY }) {

@@ -30,8 +30,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -199,7 +201,7 @@ private fun HomeConnectionState(
     }
     val showAction = interactive && noToken
     Box(
-        modifier.fillMaxSize().padding(horizontal = Gutter, vertical = 24.dp),
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Gutter, vertical = 24.dp),
         contentAlignment = Alignment.Center,
     ) {
         GlassStateView(
@@ -269,7 +271,7 @@ private fun HomeEmptyState(connection: String, animated: Boolean, modifier: Modi
         else -> "Sessions appear here when Claude Code is running on your Mac."
     }
     Box(
-        modifier.fillMaxSize().padding(horizontal = Gutter, vertical = 24.dp),
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Gutter, vertical = 24.dp),
         contentAlignment = Alignment.Center,
     ) {
         GlassStateView(

@@ -46,6 +46,7 @@ fun promptErrorText(e: Throwable): String = apiErrorText(
         404 to "Session no longer exists.",
         409 to "Session folder is unknown, so the prompt can't start.",
         413 to "Prompt is too large.",
+        429 to "Prompt queue is full (50). Wait for one to send or remove one.",
     ),
 )
 

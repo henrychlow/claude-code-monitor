@@ -278,6 +278,13 @@ fun HeaderScrim(modifier: Modifier = Modifier) {
     Canvas(modifier) { drawRect(brush) }
 }
 
+/** Header rows grow with large font scales so two-line headers never clip. */
+@Composable
+internal fun adaptiveHeaderHeight(base: Dp): Dp {
+    val fontScale = LocalDensity.current.fontScale
+    return base * maxOf(1f, fontScale / 1.5f)
+}
+
 /** Shared screen scaffold: content scrolls under the fixed-height header scrim and fades beneath it. */
 @Composable
 fun GlassScreenScaffold(
@@ -288,6 +295,7 @@ fun GlassScreenScaffold(
     snackbarHost: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
+    val effectiveHeaderHeight = adaptiveHeaderHeight(headerHeight)
     Scaffold(
         modifier = modifier,
         containerColor = Color.Transparent,
@@ -296,8 +304,8 @@ fun GlassScreenScaffold(
         snackbarHost = snackbarHost,
     ) { pad ->
         Box(Modifier.fillMaxSize().padding(bottom = pad.calculateBottomPadding())) {
-            content(PaddingValues(top = headerHeight))
-            Box(Modifier.fillMaxWidth().height(headerHeight + RowGap).align(Alignment.TopCenter)) {
+            content(PaddingValues(top = effectiveHeaderHeight))
+            Box(Modifier.fillMaxWidth().height(effectiveHeaderHeight + RowGap).align(Alignment.TopCenter)) {
                 HeaderScrim(Modifier.matchParentSize())
                 // Keep clicks on the scrolled-under strip from reaching list rows behind the header.
                 Box(
@@ -309,7 +317,10 @@ fun GlassScreenScaffold(
                         }
                     },
                 )
-                Box(Modifier.fillMaxWidth().height(headerHeight)) { header() }
+                Box(
+                    Modifier.fillMaxWidth().height(effectiveHeaderHeight),
+                    contentAlignment = Alignment.Center,
+                ) { header() }
             }
         }
     }
@@ -318,7 +329,7 @@ fun GlassScreenScaffold(
 @Composable
 fun GlassHeaderRow(content: @Composable RowScope.() -> Unit) {
     Box(
-        Modifier.fillMaxWidth().height(HeaderHeight),
+        Modifier.fillMaxWidth().defaultMinSize(minHeight = HeaderHeight),
         contentAlignment = Alignment.Center,
     ) {
         Row(
@@ -620,7 +631,7 @@ fun GlassButton(
         )
     }
     val fg = when {
-        !enabled -> GlassMuted
+        !enabled -> GlassMuted.copy(alpha = 0.5f)
         style == GlassButtonStyle.Primary -> GlassOnAccent
         style == GlassButtonStyle.Secondary -> GlassText.copy(alpha = 0.95f)
         else -> GlassDanger
@@ -734,7 +745,7 @@ fun GlassTextButton(
     ) {
         Text(
             text,
-            color = color.copy(alpha = if (enabled) color.alpha else color.alpha * 0.95f),
+            color = color.copy(alpha = if (enabled) color.alpha else color.alpha * 0.5f),
             style = MaterialTheme.typography.labelLarge.copy(fontSize = fontSize),
             textAlign = if (alignStart) TextAlign.Start else TextAlign.Center,
             modifier = if (contentDescription != null) Modifier.clearAndSetSemantics {} else Modifier,

@@ -51,6 +51,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
@@ -58,6 +59,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
@@ -200,6 +202,7 @@ fun MinimalSessionScreen(
     onBackWithVelocity: ((Float) -> Unit)? = null,
 ) {
     val reduced = rememberReducedMotion()
+    val sessionHeaderHeight = adaptiveHeaderHeight(PullNotchHeight + HeaderHeight)
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val clipboard = LocalClipboardManager.current
@@ -405,7 +408,7 @@ fun MinimalSessionScreen(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .height(PullNotchHeight + HeaderHeight)
+                    .height(sessionHeaderHeight)
                     .then(headerPullModifier),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -485,6 +488,7 @@ fun MinimalSessionScreen(
             if (session == null) {
                 Box(
                     Modifier.fillMaxSize()
+                        .verticalScroll(rememberScrollState())
                         .padding(top = pad.calculateTopPadding())
                         .padding(horizontal = Gutter, vertical = 24.dp),
                     contentAlignment = Alignment.Center,

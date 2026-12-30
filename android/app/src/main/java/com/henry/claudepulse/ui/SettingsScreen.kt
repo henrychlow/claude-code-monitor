@@ -138,7 +138,7 @@ fun SettingsScreen(
 
     fun beginMonitoring() {
         if (onStart()) {
-            setStatus("Monitoring on", "info")
+            setStatus("Monitoring on", "ok")
         } else {
             setStatus("Couldn't start monitoring. Bring the app to the foreground and try again.", "error")
         }

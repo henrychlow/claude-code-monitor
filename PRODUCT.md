@@ -36,7 +36,7 @@ Confirmed capabilities:
 - Session detail: own prompts grouped with expandable thinking/tool/result steps (collapsed by default; "Expand all" per prompt), token and context stats, elapsed time, approve/deny permission cards, AskUserQuestion answer UI (single, multi-select, Other), pinned prompt bar with queue.
 - Hooks: `PermissionRequest`, `PreToolUse(AskUserQuestion)`, `Stop`; 280 s answer window (terminal fallback for interactive sessions; explicit deny for phone-sent turns); local-only, bearer-authenticated hook routes and a loopback/Tailscale/`*.ts.net` host allowlist on the hook client.
 - Phone prompts queued (cap 50 per session) and run with `claude -p --resume` (+ stream-json, never `bypassPermissions`), with a live Terminal tail window on the Mac; archive of older sessions; persisted queues survive restarts and pause spawning while agent discovery is stale.
-- Single minimalist UI theme ("Claude Pulse"); app package `com.henry.claudepulse`, version 1.1.0.
+- Single minimalist UI theme ("Claude Pulse"); app package `com.henry.claudepulse`, version 1.2.0.
 
 Confirmed durable constraints:
 - Single-user, self-hosted on the Mac; no cloud relay or accounts; Android client connects only over Tailscale.

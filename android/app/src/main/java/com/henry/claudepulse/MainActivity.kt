@@ -190,16 +190,21 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>, act
     val reducedMotion = rememberSystemReducedMotion()
     val sheetOffset = remember { Animatable(0f) }
     val pull = remember { Animatable(0f) }
-    // Plain holder: resize/IME frames must not recompose the whole tree or restart sheet animation.
-    val sheetHeight = remember { FloatArray(1) }
-    var heightReady by remember { mutableStateOf(false) }
+    // Height is state (not a plain holder) so the sheet effect re-runs on
+    // rotation/resize and can recover a stale offset; it only changes when the
+    // container actually resizes, not on IME frames.
+    var sheetHeightPx by remember { mutableFloatStateOf(0f) }
+    var sheetPhase by remember {
+        mutableStateOf(if (screen.sessionIdOrNull() != null) SheetPhase.Open else SheetPhase.Closed)
+    }
 
     fun openSession(id: String, origin: String) {
         scope.launch {
             pull.snapTo(0f)
             sheetAlpha.snapTo(1f)
             closeVelocity.floatValue = 0f
-            val h = sheetHeight[0]
+            sheetPhase = if (reducedMotion) SheetPhase.Open else SheetPhase.Opening
+            val h = sheetHeightPx
             if (reducedMotion) {
                 sheetOffset.snapTo(0f)
             } else if (h > 0f) {
@@ -272,51 +277,67 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>, act
                 Box(
                     Modifier.fillMaxWidth().weight(1f).onSizeChanged {
                         val h = it.height.toFloat()
-                        sheetHeight[0] = h
-                        if (!heightReady && h > 0f) heightReady = true
+                        if (h != sheetHeightPx) sheetHeightPx = h
                     },
                 ) {
-                    LaunchedEffect(screen, heightReady, reducedMotion) {
-                        if (screen.startsWith("session:") && sheetId != null) {
-                            sheetAlpha.snapTo(1f)
-                            if (reducedMotion) {
+                    // Re-runs on screen, sheet, height (rotation/resize), and
+                    // reduced-motion changes; sheetAction decides from first
+                    // principles so a session sheet can never stay parked
+                    // off-screen or desynced after recreation/resize.
+                    LaunchedEffect(screen, sheetId, sheetHeightPx, reducedMotion) {
+                        when (sheetAction(screen.sessionIdOrNull(), sheetId, sheetPhase, sheetHeightPx, reducedMotion)) {
+                            SheetAction.RecoverOpen -> {
+                                sheetId = screen.sessionIdOrNull()
+                                sheetPhase = SheetPhase.Open
+                                pull.snapTo(0f)
+                                sheetAlpha.snapTo(1f)
                                 sheetOffset.snapTo(0f)
-                            } else if (heightReady) {
-                                val h = sheetHeight[0]
-                                if (h > 0f) {
-                                    if (sheetOffset.value > h) sheetOffset.snapTo(h)
-                                    if (sheetOffset.value > 0f) {
-                                        sheetOffset.animateTo(0f, GlassSheetSpring)
-                                    }
+                            }
+                            SheetAction.SnapOpen -> {
+                                sheetPhase = SheetPhase.Open
+                                sheetAlpha.snapTo(1f)
+                                sheetOffset.snapTo(0f)
+                                if (sheetHeightPx > 0f && pull.value > sheetHeightPx) {
+                                    pull.snapTo(sheetHeightPx)
                                 }
                             }
-                        } else if (!screen.startsWith("session:") && sheetId != null) {
-                            val closingId = sheetId
-                            val velocity = closeVelocity.floatValue
-                            closeVelocity.floatValue = 0f
-                            if (reducedMotion) {
-                                // Remove animations: fade the sheet instead of an instant remove.
-                                sheetAlpha.animateTo(0f, tween(GlassQuickMs, easing = GlassExitEase))
-                            } else if (heightReady) {
-                                val h = sheetHeight[0]
-                                if (h > 0f) {
+                            SheetAction.AnimateOpen -> {
+                                sheetPhase = SheetPhase.Opening
+                                sheetAlpha.snapTo(1f)
+                                sheetOffset.snapTo(clampedSheetOffset(sheetOffset.value, sheetHeightPx))
+                                if (sheetOffset.value > 0f) {
+                                    sheetOffset.animateTo(0f, GlassSheetSpring)
+                                }
+                                sheetPhase = SheetPhase.Open
+                            }
+                            SheetAction.Close -> {
+                                val closingId = sheetId
+                                val velocity = closeVelocity.floatValue
+                                closeVelocity.floatValue = 0f
+                                sheetPhase = SheetPhase.Closing
+                                if (reducedMotion) {
+                                    // Remove animations: fade the sheet instead of an instant remove.
+                                    sheetAlpha.animateTo(0f, tween(GlassQuickMs, easing = GlassExitEase))
+                                } else if (sheetHeightPx > 0f) {
                                     val startTotal = (sheetOffset.value + pull.value).coerceAtLeast(0f)
-                                    sheetOffset.snapTo(startTotal)
+                                    sheetOffset.snapTo(clampedSheetOffset(startTotal, sheetHeightPx))
                                     pull.snapTo(0f)
                                     sheetOffset.animateTo(
-                                        targetValue = h,
+                                        targetValue = sheetHeightPx,
                                         animationSpec = GlassSheetSpring,
                                         initialVelocity = velocity.coerceAtLeast(0f),
                                     )
                                 }
+                                if (sheetId == closingId && !screen.startsWith("session:")) {
+                                    // Remove the sheet before resetting offsets so it can't flash at the top.
+                                    sheetId = null
+                                    sheetPhase = SheetPhase.Closed
+                                    pull.snapTo(0f)
+                                    sheetOffset.snapTo(0f)
+                                    sheetAlpha.snapTo(1f)
+                                }
                             }
-                            if (sheetId == closingId && !screen.startsWith("session:")) {
-                                // Remove the sheet before resetting offsets so it can't flash at the top.
-                                sheetId = null
-                                pull.snapTo(0f)
-                                sheetOffset.snapTo(0f)
-                                sheetAlpha.snapTo(1f)
-                            }
+                            SheetAction.None -> {}
                         }
                     }
                     val panel = when (screen) {
@@ -538,7 +559,7 @@ fun ClaudePulseApp(store: SettingsStore, deepSession: MutableState<String?>, act
                                         connection = connection,
                                         onBack = closeSession,
                                         pull = pull,
-                                        maxPull = sheetHeight[0],
+                                        maxPull = sheetHeightPx,
                                         onBackWithVelocity = closeSessionWithVelocity,
                                     )
                                 }
